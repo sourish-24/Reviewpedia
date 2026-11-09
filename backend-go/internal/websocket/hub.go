@@ -18,48 +18,18 @@ type Hub struct {
 
 	// Registered clients mapped by UserID -> Set of *Client
 	clients map[string]map[*Client]bool
-
-	// Inbound register requests from clients
-	register chan *Client
-
-	// Unregister requests from clients
-	unregister chan *Client
-
-	// Broadcast channel
-	broadcast chan []byte
 }
 
 // NewHub creates and returns an initialized Hub.
 func NewHub() *Hub {
 	return &Hub{
-		clients:    make(map[string]map[*Client]bool),
-		register:   make(chan *Client),
-		unregister: make(chan *Client),
-		broadcast:  make(chan []byte, 256),
+		clients: make(map[string]map[*Client]bool),
 	}
 }
 
-// Run starts the Hub event loop in a goroutine.
+// Run is a lightweight no-op lifecycle hook kept for backward compatibility with callers invoking `go hub.Run()`.
+// Client registration, unregistration, and broadcasting are fully thread-safe and directly synchronized via h.mu.
 func (h *Hub) Run() {
-	for {
-		select {
-		case client := <-h.register:
-			h.Register(client)
-		case client := <-h.unregister:
-			h.Unregister(client)
-		case message := <-h.broadcast:
-			h.mu.RLock()
-			for _, userClients := range h.clients {
-				for client := range userClients {
-					select {
-					case client.Send <- message:
-					default:
-					}
-				}
-			}
-			h.mu.RUnlock()
-		}
-	}
 }
 
 // Register adds a client under its UserID. Thread-safe.

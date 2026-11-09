@@ -629,16 +629,9 @@ func (s *ChatService) DeleteConversation(ctx context.Context, conversationID, us
 					_ = s.mediaSvc.Delete(ctx, publicID, msg.MediaType)
 				}
 				if msg.MediaSize > 0 && msg.Sender != "" {
-					var u models.User
-					if err := userColl.FindOne(ctx, buildIDFilter("_id", msg.Sender)).Decode(&u); err == nil {
-						newTotal := u.TotalMediaBytes - msg.MediaSize
-						if newTotal < 0 {
-							newTotal = 0
-						}
-						_, _ = userColl.UpdateOne(ctx, buildIDFilter("_id", msg.Sender), bson.M{
-							"$set": bson.M{"totalMediaBytes": newTotal},
-						})
-					}
+					_, _ = userColl.UpdateOne(ctx, buildIDFilter("_id", msg.Sender), bson.M{
+						"$inc": bson.M{"totalMediaBytes": -msg.MediaSize},
+					})
 				}
 			}
 		}
@@ -680,17 +673,10 @@ func (s *ChatService) DeleteMessage(ctx context.Context, messageID, userID strin
 		if publicID != "" && s.mediaSvc != nil {
 			_ = s.mediaSvc.Delete(ctx, publicID, msg.MediaType)
 		}
-		if msg.MediaSize > 0 {
-			var u models.User
-			if err := userColl.FindOne(ctx, buildIDFilter("_id", msg.Sender)).Decode(&u); err == nil {
-				newTotal := u.TotalMediaBytes - msg.MediaSize
-				if newTotal < 0 {
-					newTotal = 0
-				}
-				_, _ = userColl.UpdateOne(ctx, buildIDFilter("_id", msg.Sender), bson.M{
-					"$set": bson.M{"totalMediaBytes": newTotal},
-				})
-			}
+		if msg.MediaSize > 0 && msg.Sender != "" {
+			_, _ = userColl.UpdateOne(ctx, buildIDFilter("_id", msg.Sender), bson.M{
+				"$inc": bson.M{"totalMediaBytes": -msg.MediaSize},
+			})
 		}
 	}
 

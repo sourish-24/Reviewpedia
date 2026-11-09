@@ -18,8 +18,11 @@ FROM alpine:latest
 WORKDIR /app
 
 RUN apk --no-cache add ca-certificates
+RUN adduser -D -u 1000 appuser
 
 COPY --from=builder /server /server
+
+USER appuser
 
 ENV PORT=3001
 EXPOSE 3001

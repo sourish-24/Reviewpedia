@@ -67,13 +67,17 @@ func TestConfig_Validation(t *testing.T) {
 		t.Errorf("expected JWTSecret to match env, got %s", cfg.JWTSecret)
 	}
 
-	// Test custom PORT
+	// Test custom PORT and FRONTEND_URL
 	_ = os.Setenv("PORT", "8080")
+	_ = os.Setenv("FRONTEND_URL", "https://staging.reviewpedia.co.in")
 	cfg, err = config.Load()
 	if err != nil {
 		t.Fatalf("expected config to load with custom port, got: %v", err)
 	}
 	if cfg.Port != "8080" {
 		t.Errorf("expected Port to be 8080, got %s", cfg.Port)
+	}
+	if cfg.FrontendURL != "https://staging.reviewpedia.co.in" {
+		t.Errorf("expected FrontendURL to match env, got %s", cfg.FrontendURL)
 	}
 }

@@ -932,7 +932,9 @@ func (s *ReviewService) DeleteComment(ctx context.Context, reviewID, commentID s
 		return ErrUnauthorized
 	}
 
-	// BFS traversal to collect all nested descendant IDs
+	// BFS traversal to collect all nested descendant IDs with cycle guard
+	visited := make(map[bson.ObjectID]bool)
+	visited[cOID] = true
 	queue := []bson.ObjectID{cOID}
 	var allDescendants []bson.ObjectID
 
@@ -948,8 +950,11 @@ func (s *ReviewService) DeleteComment(ctx context.Context, reviewID, commentID s
 		var children []models.Comment
 		if err := cursor.All(ctx, &children); err == nil {
 			for _, child := range children {
-				allDescendants = append(allDescendants, child.ID)
-				queue = append(queue, child.ID)
+				if !visited[child.ID] {
+					visited[child.ID] = true
+					allDescendants = append(allDescendants, child.ID)
+					queue = append(queue, child.ID)
+				}
 			}
 		}
 		cursor.Close(ctx)

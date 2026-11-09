@@ -230,3 +230,45 @@ func TestWebSocketClient_RapidSequentialMessagesSeparateFrames(t *testing.T) {
 		t.Errorf("expected frame 2 event 'unread_count_update', got '%s'", frame2.Event)
 	}
 }
+
+func TestWebSocketClient_MultilinePing(t *testing.T) {
+	hub := websocket.NewHub()
+	go hub.Run()
+
+	upgrader := gorilla.Upgrader{
+		CheckOrigin: func(r *http.Request) bool { return true },
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		client := websocket.NewClient(hub, conn, "multiline_user")
+		hub.Register(client)
+		go client.WritePump()
+		go client.ReadPump()
+	}))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := gorilla.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial failed: %v", err)
+	}
+	defer conn.Close()
+
+	// Send multiline JSON ping
+	multilinePing := "{\n  \"event\": \"ping\",\n  \"data\": \"hello\\nworld\"\n}\n"
+	if err := conn.WriteMessage(gorilla.TextMessage, []byte(multilinePing)); err != nil {
+		t.Fatalf("failed to write multiline message: %v", err)
+	}
+
+	var pongFrame websocket.WSFrame
+	if err := conn.ReadJSON(&pongFrame); err != nil {
+		t.Fatalf("failed to read pong: %v", err)
+	}
+	if pongFrame.Event != "pong" {
+		t.Errorf("expected event 'pong', got '%s'", pongFrame.Event)
+	}
+}

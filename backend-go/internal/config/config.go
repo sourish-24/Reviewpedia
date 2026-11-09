@@ -22,6 +22,7 @@ type Config struct {
 	GeminiAPIKey        string
 	TavilyAPIKey        string
 	GinMode             string
+	FrontendURL         string
 }
 
 // Load loads configuration from environment variables and optionally from .env files.
@@ -79,6 +80,7 @@ func Load() (*Config, error) {
 		GeminiAPIKey:        strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
 		TavilyAPIKey:        strings.TrimSpace(os.Getenv("TAVILY_API_KEY")),
 		GinMode:             ginMode,
+		FrontendURL:         strings.TrimSpace(os.Getenv("FRONTEND_URL")),
 	}
 
 	return cfg, nil

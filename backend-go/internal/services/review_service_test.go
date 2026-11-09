@@ -345,6 +345,48 @@ func TestReviewService_CommentsRecursiveDeletion(t *testing.T) {
 	}
 
 	_ = c3 // used in hierarchy
+
+	// Verify cycle guard handles corrupted circular comments without infinite looping
+	cycleAOID := bson.NewObjectID()
+	cycleBOID := bson.NewObjectID()
+	cycleCOID := bson.NewObjectID()
+
+	// A -> B -> C -> A (cycle)
+	_, _ = reviewSvc.CommentsCollection().InsertOne(ctx, models.Comment{
+		ID:       cycleAOID,
+		ReviewID: rev.ID,
+		Text:     "Cycle comment A",
+		User: models.CommentUser{
+			ID:   user.ID.Hex(),
+			Name: user.Username,
+		},
+		ParentID: &cycleCOID, // corrupted: points back to C
+	})
+	_, _ = reviewSvc.CommentsCollection().InsertOne(ctx, models.Comment{
+		ID:       cycleBOID,
+		ReviewID: rev.ID,
+		Text:     "Cycle comment B",
+		User: models.CommentUser{
+			ID:   user.ID.Hex(),
+			Name: user.Username,
+		},
+		ParentID: &cycleAOID,
+	})
+	_, _ = reviewSvc.CommentsCollection().InsertOne(ctx, models.Comment{
+		ID:       cycleCOID,
+		ReviewID: rev.ID,
+		Text:     "Cycle comment C",
+		User: models.CommentUser{
+			ID:   user.ID.Hex(),
+			Name: user.Username,
+		},
+		ParentID: &cycleBOID,
+	})
+
+	err = reviewSvc.DeleteComment(ctx, rev.ID.Hex(), cycleAOID.Hex(), user.ID.Hex(), user.Username, false)
+	if err != nil {
+		t.Fatalf("DeleteComment with cyclic comments failed: %v", err)
+	}
 }
 
 func TestReviewService_UpdateAndDeleteReview(t *testing.T) {

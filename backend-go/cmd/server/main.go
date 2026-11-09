@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -62,7 +63,7 @@ func main() {
 	// CORS Middleware
 	router.Use(func(c *gin.Context) {
 		origin := c.Request.Header.Get("Origin")
-		if origin != "" {
+		if origin != "" && isAllowedOrigin(origin, cfg.FrontendURL) {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
 			c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
@@ -140,4 +141,46 @@ func maskURI(rawURI string) string {
 		return "***"
 	}
 	return parsed.Redacted()
+}
+
+// isAllowedOrigin checks whether an incoming request Origin is permitted under Reviewpedia CORS policy.
+// Allowed origins include:
+// - Localhost development (http://localhost:*, http://127.0.0.1:*)
+// - reviewpedia.co.in and any subdomain (*.reviewpedia.co.in)
+// - *.vercel.app deployment previews
+// - Configured FrontendURL (if non-empty)
+func isAllowedOrigin(origin, frontendURL string) bool {
+	if origin == "" {
+		return false
+	}
+
+	if frontendURL != "" {
+		if origin == frontendURL || strings.TrimRight(origin, "/") == strings.TrimRight(frontendURL, "/") {
+			return true
+		}
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+
+	hostname := strings.ToLower(u.Hostname())
+	if hostname == "" {
+		return false
+	}
+
+	if hostname == "localhost" || hostname == "127.0.0.1" {
+		return true
+	}
+
+	if hostname == "reviewpedia.co.in" || strings.HasSuffix(hostname, ".reviewpedia.co.in") {
+		return true
+	}
+
+	if hostname == "vercel.app" || strings.HasSuffix(hostname, ".vercel.app") {
+		return true
+	}
+
+	return false
 }
