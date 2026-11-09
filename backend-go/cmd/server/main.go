@@ -16,6 +16,7 @@ import (
 	"reviewpedia-backend/internal/database"
 	"reviewpedia-backend/internal/handlers"
 	"reviewpedia-backend/internal/services"
+	"reviewpedia-backend/internal/websocket"
 )
 
 func main() {
@@ -49,6 +50,11 @@ func main() {
 	reviewSvc := services.NewReviewService(db, mediaSvc)
 	snippetSvc := services.NewSnippetService(db, mediaSvc)
 
+	// Initialize WebSocket Hub & Chat Service
+	hub := websocket.NewHub()
+	go hub.Run()
+	chatSvc := services.NewChatService(db, mediaSvc, hub)
+
 	router := gin.Default()
 
 	// CORS Middleware
@@ -81,6 +87,7 @@ func main() {
 	handlers.RegisterAuthRoutes(router.Group("/api/auth"), authSvc)
 	handlers.RegisterReviewRoutes(router.Group("/api/reviews"), reviewSvc, cfg.JWTSecret)
 	handlers.RegisterSnippetRoutes(router.Group("/api/snippets"), snippetSvc, cfg.JWTSecret)
+	handlers.RegisterChatRoutes(router, chatSvc, hub, cfg.JWTSecret)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

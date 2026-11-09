@@ -36,24 +36,26 @@ func CheckQuota(currentUsage int64, additionalBytes int64) error {
 	return nil
 }
 
-// ExtractPublicID extracts the Cloudinary public_id (e.g. "reviewpedia/sample") from a Cloudinary URL.
+// ExtractPublicID extracts the Cloudinary public_id (e.g. "reviewpedia/sample" or "reviewpedia_chat/sample") from a Cloudinary URL.
 // Returns an empty string if the URL is not a Cloudinary URL.
 func ExtractPublicID(rawURL string) string {
 	if !strings.Contains(rawURL, "cloudinary.com") {
 		return ""
 	}
 
-	// Look for the folder prefix "reviewpedia/"
-	idx := strings.Index(rawURL, CloudinaryFolder+"/")
-	if idx != -1 {
-		sub := rawURL[idx:]
-		// Remove query params if any
-		if qIdx := strings.Index(sub, "?"); qIdx != -1 {
-			sub = sub[:qIdx]
+	// Look for known folder prefixes
+	for _, folder := range []string{"reviewpedia_chat", CloudinaryFolder} {
+		idx := strings.Index(rawURL, folder+"/")
+		if idx != -1 {
+			sub := rawURL[idx:]
+			// Remove query params if any
+			if qIdx := strings.Index(sub, "?"); qIdx != -1 {
+				sub = sub[:qIdx]
+			}
+			// Strip file extension
+			ext := path.Ext(sub)
+			return strings.TrimSuffix(sub, ext)
 		}
-		// Strip file extension
-		ext := path.Ext(sub)
-		return strings.TrimSuffix(sub, ext)
 	}
 
 	// Fallback to legacy split logic: folder/filename_no_ext
@@ -123,8 +125,17 @@ func (s *MediaService) SetBaseURL(url string) {
 	s.baseURL = url
 }
 
-// Upload uploads a file (image or video) directly to Cloudinary using multipart/form-data.
+// Upload uploads a file (image or video) directly to Cloudinary using multipart/form-data into the default folder.
 func (s *MediaService) Upload(ctx context.Context, filename string, data []byte, contentType string) (models.MediaItem, error) {
+	return s.UploadToFolder(ctx, CloudinaryFolder, filename, data, contentType)
+}
+
+// UploadToFolder uploads a file directly to Cloudinary targeting a specified folder (e.g. "reviewpedia_chat").
+func (s *MediaService) UploadToFolder(ctx context.Context, folder, filename string, data []byte, contentType string) (models.MediaItem, error) {
+	if folder == "" {
+		folder = CloudinaryFolder
+	}
+
 	resourceType := "image"
 	lowerName := strings.ToLower(filename)
 	if strings.HasPrefix(contentType, "video/") ||
@@ -137,7 +148,7 @@ func (s *MediaService) Upload(ctx context.Context, filename string, data []byte,
 
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	sigParams := map[string]string{
-		"folder":    CloudinaryFolder,
+		"folder":    folder,
 		"timestamp": timestamp,
 	}
 	signature := GenerateCloudinarySignature(sigParams, s.apiSecret)
@@ -145,7 +156,7 @@ func (s *MediaService) Upload(ctx context.Context, filename string, data []byte,
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 
-	_ = writer.WriteField("folder", CloudinaryFolder)
+	_ = writer.WriteField("folder", folder)
 	_ = writer.WriteField("timestamp", timestamp)
 	_ = writer.WriteField("api_key", s.apiKey)
 	_ = writer.WriteField("signature", signature)

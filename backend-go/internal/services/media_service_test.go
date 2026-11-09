@@ -31,6 +31,10 @@ func TestExtractPublicID(t *testing.T) {
 			expected: "reviewpedia/clip",
 		},
 		{
+			url:      "https://res.cloudinary.com/demo/image/upload/v1700000000/reviewpedia_chat/chat_img.jpg",
+			expected: "reviewpedia_chat/chat_img",
+		},
+		{
 			url:      "https://example.com/external/image.jpg",
 			expected: "",
 		},
