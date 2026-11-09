@@ -1,0 +1,5 @@
+*.exe
+server.exe
+.git
+.env
+.env.*

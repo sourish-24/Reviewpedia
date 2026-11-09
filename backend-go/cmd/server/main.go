@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -76,13 +77,15 @@ func main() {
 	})
 
 	// Health check endpoint
-	router.GET("/health", func(c *gin.Context) {
+	healthHandler := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":   "ok",
 			"database": "connected",
 			"time":     time.Now().UTC().Format(time.RFC3339),
 		})
-	})
+	}
+	router.GET("/health", healthHandler)
+	router.GET("/api/health", healthHandler)
 
 	// Mount API Route Groups
 	handlers.RegisterAuthRoutes(router.Group("/api/auth"), authSvc)
@@ -128,9 +131,13 @@ func main() {
 	log.Println("Server exiting.")
 }
 
-func maskURI(uri string) string {
-	if len(uri) > 20 {
-		return uri[:12] + "..." + uri[len(uri)-8:]
+func maskURI(rawURI string) string {
+	parsed, err := url.Parse(rawURI)
+	if err != nil {
+		if len(rawURI) > 12 {
+			return rawURI[:5] + "..." + rawURI[len(rawURI)-4:]
+		}
+		return "***"
 	}
-	return "***"
+	return parsed.Redacted()
 }

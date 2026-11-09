@@ -28,7 +28,7 @@ type Config struct {
 // Returns an error if required variables (MONGODB_URI, JWT_SECRET) are missing.
 func Load() (*Config, error) {
 	// Attempt to load .env from several common candidate paths; ignore failure if not present
-	candidatePaths := []string{".env", "../.env", "../backend/.env", "../../backend/.env"}
+	candidatePaths := []string{".env", "backend/.env", "../.env", "../backend/.env", "../../backend/.env"}
 	for _, path := range candidatePaths {
 		if _, err := os.Stat(path); err == nil {
 			_ = godotenv.Load(path)
