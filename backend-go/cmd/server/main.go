@@ -1,0 +1,96 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"reviewpedia-backend/internal/config"
+	"reviewpedia-backend/internal/database"
+)
+
+func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Configuration error: %v", err)
+	}
+
+	gin.SetMode(cfg.GinMode)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	log.Printf("Connecting to MongoDB at %s (database: %s)...", maskURI(cfg.MongoURI), cfg.DBName)
+	db, err := database.Connect(ctx, cfg.MongoURI, cfg.DBName)
+	if err != nil {
+		log.Fatalf("MongoDB connection failed: %v", err)
+	}
+	log.Println("MongoDB connected successfully.")
+
+	log.Println("Ensuring required MongoDB indexes...")
+	if err := database.EnsureIndexes(ctx, db); err != nil {
+		log.Fatalf("Failed to register MongoDB indexes: %v", err)
+	}
+	log.Println("MongoDB indexes verified successfully.")
+
+	router := gin.Default()
+
+	// Health check endpoint
+	router.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status":   "ok",
+			"database": "connected",
+			"time":     time.Now().UTC().Format(time.RFC3339),
+		})
+	})
+
+	srv := &http.Server{
+		Addr:    ":" + cfg.Port,
+		Handler: router,
+	}
+
+	// Start server in background goroutine
+	go func() {
+		log.Printf("Reviewpedia Go Backend listening on port %s", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Server listen error: %v", err)
+		}
+	}()
+
+	// Graceful shutdown on SIGINT or SIGTERM
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
+	log.Println("Shutting down server...")
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Server shutdown error: %v", err)
+	}
+
+	if client := db.Client(); client != nil {
+		if err := client.Disconnect(shutdownCtx); err != nil {
+			log.Printf("MongoDB disconnect error: %v", err)
+		} else {
+			log.Println("MongoDB disconnected gracefully.")
+		}
+	}
+
+	log.Println("Server exiting.")
+}
+
+func maskURI(uri string) string {
+	if len(uri) > 20 {
+		return uri[:12] + "..." + uri[len(uri)-8:]
+	}
+	return "***"
+}
