@@ -54,7 +54,8 @@ func Load() (*Config, error) {
 
 	dbName := strings.TrimSpace(os.Getenv("DB_NAME"))
 	if dbName == "" {
-		dbName = "reviewpedia"
+		// Mongoose connects to "test" by default when the MongoDB URI has no database name path
+		dbName = "test"
 	}
 
 	resendFrom := strings.TrimSpace(os.Getenv("RESEND_FROM_EMAIL"))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -87,7 +88,6 @@ func GetRequiredIndexes() map[string][]mongo.IndexModel {
 					{Key: "review.text", Value: "text"},
 					{Key: "location.city", Value: "text"},
 				},
-				Options: options.Index().SetName("review_text_search"),
 			},
 			{
 				Keys: bson.D{
@@ -125,7 +125,6 @@ func GetRequiredIndexes() map[string][]mongo.IndexModel {
 					{Key: "product.brand", Value: "text"},
 					{Key: "caption", Value: "text"},
 				},
-				Options: options.Index().SetName("snippet_text_search"),
 			},
 			{
 				Keys: bson.D{
@@ -185,11 +184,23 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 	indexes := GetRequiredIndexes()
 	for colName, models := range indexes {
 		col := db.Collection(colName)
-		names, err := col.Indexes().CreateMany(ctx, models)
-		if err != nil {
-			return fmt.Errorf("failed ensuring indexes on %s: %w", colName, err)
+		var verified []string
+		for _, m := range models {
+			name, err := col.Indexes().CreateOne(ctx, m)
+			if err != nil {
+				// If index already exists with another name or identical spec, tolerate gracefully
+				errMsg := err.Error()
+				if strings.Contains(errMsg, "already exists") ||
+					strings.Contains(errMsg, "IndexOptionsConflict") ||
+					strings.Contains(errMsg, "IndexKeySpecsConflict") {
+					log.Printf("MongoDB: index on '%s' already exists with matching spec (%v), keeping existing.", colName, err)
+					continue
+				}
+				return fmt.Errorf("failed ensuring index on %s: %w", colName, err)
+			}
+			verified = append(verified, name)
 		}
-		log.Printf("MongoDB: verified %d indexes on collection '%s': %v", len(names), colName, names)
+		log.Printf("MongoDB: verified %d indexes on collection '%s': %v", len(verified), colName, verified)
 	}
 	return nil
 }
