@@ -25,6 +25,7 @@ import { useAuth } from './context/AuthContext';
 import { useChat } from './context/ChatContext';
 import { formatDate } from './utils/dateUtils';
 import { getReviewUrl } from './utils/urlUtils';
+import { getAuthHeaders } from './utils/apiUtils';
 import './index.css';
 
 function App() {
@@ -163,11 +164,13 @@ function App() {
       if (!user) return;
       try {
           const API_URL = import.meta.env.VITE_API_URL || '';
-          const res = await fetch(`${API_URL}/api/reviews`);
+          const res = await fetch(`${API_URL}/api/reviews/my`, {
+              headers: getAuthHeaders(),
+              credentials: 'include'
+          });
           if (res.ok) {
               const data = await res.json();
-              const userRev = data.filter(r => r.user?.name === user.username);
-              setMyReviewsList(userRev);
+              setMyReviewsList(Array.isArray(data) ? data : []);
               setIsMyReviewsOpen(true);
               setSelectedReview(null);
               setSelectedLocationReviews(null);

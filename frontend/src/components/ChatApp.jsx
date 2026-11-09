@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import ChatSidebar from './ChatSidebar';
 import ChatWindow from './ChatWindow';
 import LoadingPopup from './LoadingPopup';
-import { io } from 'socket.io-client';
+import { io } from '../utils/wsClient';
 import { getAuthHeaders, getJsonAuthHeaders } from '../utils/apiUtils';
 import { useChat } from '../context/ChatContext';
 

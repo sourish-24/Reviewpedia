@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { io } from 'socket.io-client';
+import { io } from '../utils/wsClient';
 import { useAuth } from './AuthContext';
 import { getAuthHeaders, getJsonAuthHeaders } from '../utils/apiUtils';
 
