@@ -125,6 +125,31 @@ func TestChatService_ConversationLifecycle(t *testing.T) {
 		t.Fatalf("expected 2 participants, got %d", len(conv.Participants))
 	}
 
+	// Verify raw MongoDB document stores participants as BSON ObjectIDs (not strings)
+	convColl := svc.GetDB().Collection("conversations")
+	var rawDoc bson.Raw
+	convOID, err := bson.ObjectIDFromHex(conv.ID)
+	if err != nil {
+		t.Fatalf("conv.ID is not valid ObjectID hex: %v", err)
+	}
+	if err := convColl.FindOne(ctx, bson.M{"_id": convOID}).Decode(&rawDoc); err != nil {
+		t.Fatalf("failed to query raw conversation: %v", err)
+	}
+	partsVal, err := rawDoc.LookupErr("participants")
+	if err != nil {
+		t.Fatalf("missing participants field in raw BSON: %v", err)
+	}
+	arr, ok := partsVal.ArrayOK()
+	if !ok {
+		t.Fatalf("participants is not a BSON array")
+	}
+	vals, _ := arr.Values()
+	for i, v := range vals {
+		if _, ok := v.ObjectIDOK(); !ok {
+			t.Errorf("expected participant[%d] to be BSON ObjectID, got type %v", i, v.Type)
+		}
+	}
+
 	// 2. Calling again returns the exact same conversation
 	conv2, err := svc.CreateOrGetConversation(ctx, u2OID.Hex(), "alice")
 	if err != nil {

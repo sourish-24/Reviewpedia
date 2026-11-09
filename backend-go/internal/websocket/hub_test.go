@@ -177,3 +177,56 @@ func TestWebSocketClient_EchoAndLifecycle(t *testing.T) {
 		t.Errorf("expected test_user to be offline after client disconnect")
 	}
 }
+
+func TestWebSocketClient_RapidSequentialMessagesSeparateFrames(t *testing.T) {
+	hub := websocket.NewHub()
+	go hub.Run()
+
+	upgrader := gorilla.Upgrader{
+		CheckOrigin: func(r *http.Request) bool { return true },
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Logf("upgrade failed: %v", err)
+			return
+		}
+		client := websocket.NewClient(hub, conn, "rapid_user")
+		hub.Register(client)
+		go client.WritePump()
+		go client.ReadPump()
+	}))
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	conn, _, err := gorilla.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial failed: %v", err)
+	}
+	defer conn.Close()
+
+	time.Sleep(20 * time.Millisecond)
+
+	// Send two events back-to-back immediately, exactly like SendMessage sends receive_message + unread_count_update
+	hub.BroadcastToUser("rapid_user", "receive_message", map[string]string{"text": "msg1"})
+	hub.BroadcastToUser("rapid_user", "unread_count_update", map[string]string{"conv": "c1"})
+
+	// First frame must be valid JSON for receive_message
+	var frame1 websocket.WSFrame
+	if err := conn.ReadJSON(&frame1); err != nil {
+		t.Fatalf("failed to read frame 1 as valid JSON: %v", err)
+	}
+	if frame1.Event != "receive_message" {
+		t.Errorf("expected frame 1 event 'receive_message', got '%s'", frame1.Event)
+	}
+
+	// Second frame must be valid JSON for unread_count_update
+	var frame2 websocket.WSFrame
+	if err := conn.ReadJSON(&frame2); err != nil {
+		t.Fatalf("failed to read frame 2 as valid JSON: %v", err)
+	}
+	if frame2.Event != "unread_count_update" {
+		t.Errorf("expected frame 2 event 'unread_count_update', got '%s'", frame2.Event)
+	}
+}

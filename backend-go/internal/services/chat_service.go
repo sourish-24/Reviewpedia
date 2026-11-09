@@ -104,6 +104,7 @@ func (s *ChatService) CreateOrGetConversation(ctx context.Context, currentUserID
 		"$and": []bson.M{
 			{"participants": bson.M{"$in": p1Vals}},
 			{"participants": bson.M{"$in": p2Vals}},
+			{"participants": bson.M{"$size": 2}},
 		},
 	}
 
@@ -114,15 +115,24 @@ func (s *ChatService) CreateOrGetConversation(ctx context.Context, currentUserID
 		return nil, fmt.Errorf("failed to check existing conversation: %w", err)
 	}
 
-	// Not found: Atomic upsert with sorted participant IDs
+	// Not found: Atomic upsert with sorted participant IDs as BSON ObjectIDs
 	sorted := []string{currentUserID, targetUserID}
 	sort.Strings(sorted)
 
+	sortedParticipants := bson.A{}
+	for _, idStr := range sorted {
+		if oid, err := bson.ObjectIDFromHex(idStr); err == nil {
+			sortedParticipants = append(sortedParticipants, oid)
+		} else {
+			sortedParticipants = append(sortedParticipants, idStr)
+		}
+	}
+
 	now := time.Now().Truncate(time.Millisecond)
-	upsertFilter := bson.M{"participants": sorted}
+	upsertFilter := bson.M{"participants": sortedParticipants}
 	upsertUpdate := bson.M{
 		"$setOnInsert": bson.M{
-			"participants":  sorted,
+			"participants":  sortedParticipants,
 			"lastMessage":   "Conversation started",
 			"lastMessageAt": now,
 			"createdAt":     now,

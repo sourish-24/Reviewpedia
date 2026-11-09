@@ -128,20 +128,7 @@ func (c *Client) WritePump() {
 				return
 			}
 			_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
-			w, err := c.Conn.NextWriter(gorilla.TextMessage)
-			if err != nil {
-				return
-			}
-			_, _ = w.Write(message)
-
-			// Add queued chat messages to the current websocket frame
-			n := len(c.Send)
-			for i := 0; i < n; i++ {
-				_, _ = w.Write([]byte{'\n'})
-				_, _ = w.Write(<-c.Send)
-			}
-
-			if err := w.Close(); err != nil {
+			if err := c.Conn.WriteMessage(gorilla.TextMessage, message); err != nil {
 				return
 			}
 		case <-ticker.C:
