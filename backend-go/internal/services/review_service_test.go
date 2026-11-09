@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -401,8 +403,9 @@ func TestReviewService_UpdateAndDeleteReview(t *testing.T) {
 		SiteName: "Bookstore",
 		URL:      "https://bookstore.com",
 	}
+	pLink := "https://bookstore.com"
 	withPurchase, err := reviewSvc.UpdatePurchaseInfo(ctx, rev.ID.Hex(), services.PurchaseInfoInput{
-		PurchaseLink: "https://bookstore.com",
+		PurchaseLink: &pLink,
 		PurchaseType: "online",
 		PurchaseMeta: meta,
 	}, user.ID.Hex(), user.Username, false)
@@ -411,6 +414,21 @@ func TestReviewService_UpdateAndDeleteReview(t *testing.T) {
 	}
 	if withPurchase.Product.PurchaseMeta.SiteName != "Bookstore" {
 		t.Errorf("expected SiteName 'Bookstore', got %s", withPurchase.Product.PurchaseMeta.SiteName)
+	}
+	if withPurchase.Product.PurchaseLink != "https://bookstore.com" {
+		t.Errorf("expected PurchaseLink 'https://bookstore.com', got %s", withPurchase.Product.PurchaseLink)
+	}
+
+	// Test clearing PurchaseLink with empty string
+	emptyLink := ""
+	clearedPurchase, err := reviewSvc.UpdatePurchaseInfo(ctx, rev.ID.Hex(), services.PurchaseInfoInput{
+		PurchaseLink: &emptyLink,
+	}, user.ID.Hex(), user.Username, false)
+	if err != nil {
+		t.Fatalf("UpdatePurchaseInfo clear failed: %v", err)
+	}
+	if clearedPurchase.Product.PurchaseLink != "" {
+		t.Errorf("expected PurchaseLink to be cleared to empty string, got %s", clearedPurchase.Product.PurchaseLink)
 	}
 
 	// Unauthorized delete attempt by another user
@@ -467,5 +485,174 @@ func TestReviewService_ToggleLikeComment(t *testing.T) {
 	}
 	if res2.IsLiked || res2.LikesCount != 0 {
 		t.Fatalf("expected isLiked=false, count=0, got %+v", res2)
+	}
+}
+
+func TestReviewService_UpdateReview_QuotaFailureDoesNotDeleteOldMedia(t *testing.T) {
+	for _, path := range []string{"../../../backend/.env", "../../backend/.env", "../backend/.env", ".env"} {
+		if _, err := os.Stat(path); err == nil {
+			_ = godotenv.Load(path)
+			break
+		}
+	}
+	mongoURI := os.Getenv("MONGODB_URI")
+	if mongoURI == "" {
+		t.Skip("skipping test: MONGODB_URI not set")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	testDBName := "reviewpedia_test_quota_fail_" + bson.NewObjectID().Hex()[:8]
+	db, err := database.Connect(ctx, mongoURI, testDBName)
+	if err != nil {
+		t.Skipf("skipping test due to DB connection failure: %v", err)
+	}
+	defer func() { _ = db.Drop(context.Background()) }()
+
+	var destroyCallCount int32
+	mockCloudinary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/destroy") {
+			atomic.AddInt32(&destroyCallCount, 1)
+			_, _ = w.Write([]byte(`{"result": "ok"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mockCloudinary.Close()
+
+	mediaSvc := services.NewMediaService("testcloud", "testkey", "testsecret")
+	mediaSvc.SetBaseURL(mockCloudinary.URL + "/v1_1/testcloud")
+
+	reviewSvc := services.NewReviewService(db, mediaSvc)
+
+	// Create user already at 127 MB
+	user := &models.User{
+		ID:              bson.NewObjectID(),
+		Username:        "quota_edge_user",
+		TotalMediaBytes: 127 * 1024 * 1024,
+	}
+	_, _ = reviewSvc.UsersCollection().InsertOne(ctx, user)
+
+	// Review with existing media
+	rev := &models.Review{
+		ID: bson.NewObjectID(),
+		Product: models.ProductInfo{
+			Name: "Product",
+		},
+		ReviewContent: models.ReviewContent{
+			Rating: 5,
+			Media: []models.MediaItem{
+				{
+					Type: "image",
+					URL:  "https://res.cloudinary.com/testcloud/image/upload/reviewpedia/existing.jpg",
+					Size: 500,
+				},
+			},
+		},
+		User: models.ReviewUser{
+			ID:   user.ID.Hex(),
+			Name: user.Username,
+		},
+	}
+	_, _ = reviewSvc.ReviewsCollection().InsertOne(ctx, rev)
+
+	// Try UpdateReview without keeping existing media (so it would be removed)
+	// and providing new files of 3 MB (which pushes past 128 MB quota)
+	newFiles := []services.UploadedFile{
+		{
+			Filename:    "toobig.jpg",
+			ContentType: "image/jpeg",
+			Data:        []byte("large"),
+			Size:        3 * 1024 * 1024,
+		},
+	}
+
+	_, err = reviewSvc.UpdateReview(ctx, rev.ID.Hex(), services.UpdateReviewInput{
+		ExistingMedia: []models.MediaItem{}, // removes old media
+	}, newFiles, user.ID.Hex(), user.Username, false)
+
+	if err == nil {
+		t.Fatal("expected quota exceeded error, got nil")
+	}
+
+	// Give a moment for any premature goroutines
+	time.Sleep(100 * time.Millisecond)
+
+	// Verify Cloudinary destroy was NEVER called because quota check failed first!
+	if atomic.LoadInt32(&destroyCallCount) != 0 {
+		t.Fatalf("expected 0 Cloudinary destroy calls on quota failure, got %d", atomic.LoadInt32(&destroyCallCount))
+	}
+}
+
+func TestReviewService_CreateReview_UploadFailureDoesNotConsumeQuota(t *testing.T) {
+	for _, path := range []string{"../../../backend/.env", "../../backend/.env", "../backend/.env", ".env"} {
+		if _, err := os.Stat(path); err == nil {
+			_ = godotenv.Load(path)
+			break
+		}
+	}
+	mongoURI := os.Getenv("MONGODB_URI")
+	if mongoURI == "" {
+		t.Skip("skipping test: MONGODB_URI not set")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	testDBName := "reviewpedia_test_upload_fail_" + bson.NewObjectID().Hex()[:8]
+	db, err := database.Connect(ctx, mongoURI, testDBName)
+	if err != nil {
+		t.Skipf("skipping test due to DB connection failure: %v", err)
+	}
+	defer func() { _ = db.Drop(context.Background()) }()
+
+	// Mock server that returns 500 on upload
+	mockCloudinary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "Cloudinary simulated 500 server error", http.StatusInternalServerError)
+	}))
+	defer mockCloudinary.Close()
+
+	mediaSvc := services.NewMediaService("testcloud", "testkey", "testsecret")
+	mediaSvc.SetBaseURL(mockCloudinary.URL + "/v1_1/testcloud")
+
+	reviewSvc := services.NewReviewService(db, mediaSvc)
+
+	initialBytes := int64(2048)
+	user := &models.User{
+		ID:              bson.NewObjectID(),
+		Username:        "test_fail_user",
+		TotalMediaBytes: initialBytes,
+	}
+	_, _ = reviewSvc.UsersCollection().InsertOne(ctx, user)
+
+	files := []services.UploadedFile{
+		{
+			Filename:    "test.jpg",
+			ContentType: "image/jpeg",
+			Data:        []byte("data"),
+			Size:        10000,
+		},
+	}
+
+	_, err = reviewSvc.CreateReview(ctx, services.CreateReviewInput{
+		Product: models.ProductInfo{Name: "FailItem"},
+		ReviewContent: models.ReviewContent{Rating: 4},
+	}, files, user.ID.Hex(), user.Username)
+
+	if err == nil {
+		t.Fatal("expected upload error, got nil")
+	}
+
+	// Verify user's totalMediaBytes was NOT incremented!
+	var refreshedUser models.User
+	err = reviewSvc.UsersCollection().FindOne(ctx, bson.M{"_id": user.ID}).Decode(&refreshedUser)
+	if err != nil {
+		t.Fatalf("failed to fetch user: %v", err)
+	}
+
+	if refreshedUser.TotalMediaBytes != initialBytes {
+		t.Fatalf("expected user storage to remain %d, but was modified to %d", initialBytes, refreshedUser.TotalMediaBytes)
 	}
 }

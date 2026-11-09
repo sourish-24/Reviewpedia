@@ -48,6 +48,52 @@ type ReviewUser struct {
 	ProfilePic string `bson:"profilePic,omitempty" json:"profilePic"`
 }
 
+// UnmarshalBSON safely decodes ReviewUser when user.id is either a BSON ObjectID or string.
+func (u *ReviewUser) UnmarshalBSON(data []byte) error {
+	var raw bson.Raw
+	if err := bson.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+
+	if val, err := raw.LookupErr("name"); err == nil {
+		if s, ok := val.StringValueOK(); ok {
+			u.Name = s
+		}
+	}
+	if val, err := raw.LookupErr("profilePic"); err == nil {
+		if s, ok := val.StringValueOK(); ok {
+			u.ProfilePic = s
+		}
+	}
+	if val, err := raw.LookupErr("id"); err == nil {
+		if oid, ok := val.ObjectIDOK(); ok {
+			u.ID = oid.Hex()
+		} else if s, ok := val.StringValueOK(); ok {
+			u.ID = s
+		}
+	}
+	return nil
+}
+
+// MarshalBSON encodes ReviewUser, preserving ObjectID type if ID is a valid hex string.
+func (u ReviewUser) MarshalBSON() ([]byte, error) {
+	doc := bson.D{}
+	if u.ID != "" {
+		if oid, err := bson.ObjectIDFromHex(u.ID); err == nil {
+			doc = append(doc, bson.E{Key: "id", Value: oid})
+		} else {
+			doc = append(doc, bson.E{Key: "id", Value: u.ID})
+		}
+	}
+	if u.Name != "" {
+		doc = append(doc, bson.E{Key: "name", Value: u.Name})
+	}
+	if u.ProfilePic != "" {
+		doc = append(doc, bson.E{Key: "profilePic", Value: u.ProfilePic})
+	}
+	return bson.Marshal(doc)
+}
+
 // ReviewSource represents the origin platform of the review.
 type ReviewSource struct {
 	Platform  string `bson:"platform,omitempty" json:"platform"`

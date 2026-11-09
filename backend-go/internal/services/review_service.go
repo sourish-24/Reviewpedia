@@ -72,7 +72,7 @@ type AddCommentInput struct {
 
 // PurchaseInfoInput carries inputs for updating purchase metadata.
 type PurchaseInfoInput struct {
-	PurchaseLink string               `json:"purchaseLink"`
+	PurchaseLink *string              `json:"purchaseLink"`
 	PurchaseType string               `json:"purchaseType"`
 	PurchaseMeta *models.PurchaseMeta `json:"purchaseMeta"`
 }
@@ -273,8 +273,6 @@ func (s *ReviewService) CreateReview(ctx context.Context, input CreateReviewInpu
 		if err := CheckQuota(userDoc.TotalMediaBytes, totalNewSize); err != nil {
 			return nil, err
 		}
-		// Increment user's totalMediaBytes
-		_, _ = s.usersColl.UpdateOne(ctx, bson.M{"_id": userDoc.ID}, bson.M{"$inc": bson.M{"totalMediaBytes": totalNewSize}})
 	}
 
 	// Upload files to Cloudinary
@@ -282,6 +280,9 @@ func (s *ReviewService) CreateReview(ctx context.Context, input CreateReviewInpu
 	for _, f := range files {
 		item, err := s.mediaSvc.Upload(ctx, f.Filename, f.Data, f.ContentType)
 		if err != nil {
+			if len(mediaArray) > 0 {
+				go s.mediaSvc.DeleteMediaParallel(context.Background(), mediaArray)
+			}
 			return nil, fmt.Errorf("failed to upload %s: %w", f.Filename, err)
 		}
 		mediaArray = append(mediaArray, item)
@@ -386,7 +387,15 @@ func (s *ReviewService) CreateReview(ctx context.Context, input CreateReviewInpu
 
 	_, err := s.reviewsColl.InsertOne(ctx, rev)
 	if err != nil {
+		if len(mediaArray) > 0 {
+			go s.mediaSvc.DeleteMediaParallel(context.Background(), mediaArray)
+		}
 		return nil, fmt.Errorf("failed to insert review: %w", err)
+	}
+
+	// Increment user's totalMediaBytes only after review persistence succeeds
+	if foundUser && totalNewSize > 0 {
+		_, _ = s.usersColl.UpdateOne(ctx, bson.M{"_id": userDoc.ID}, bson.M{"$inc": bson.M{"totalMediaBytes": totalNewSize}})
 	}
 
 	return &rev, nil
@@ -435,11 +444,6 @@ func (s *ReviewService) UpdateReview(ctx context.Context, id string, input Updat
 		}
 	}
 
-	// Delete removed media concurrently via goroutines
-	if len(removedMedia) > 0 {
-		go s.mediaSvc.DeleteMediaParallel(context.Background(), removedMedia)
-	}
-
 	diff := totalNewSize - removedOldSize
 
 	// Check user quota on positive diff
@@ -464,16 +468,14 @@ func (s *ReviewService) UpdateReview(ctx context.Context, id string, input Updat
 		}
 	}
 
-	if foundUser && diff != 0 {
-		newTotal := int64(math.Max(0, float64(userDoc.TotalMediaBytes+diff)))
-		_, _ = s.usersColl.UpdateOne(ctx, bson.M{"_id": userDoc.ID}, bson.M{"$set": bson.M{"totalMediaBytes": newTotal}})
-	}
-
 	// Upload new files
 	var newUploadedMedia []models.MediaItem
 	for _, f := range files {
 		item, err := s.mediaSvc.Upload(ctx, f.Filename, f.Data, f.ContentType)
 		if err != nil {
+			if len(newUploadedMedia) > 0 {
+				go s.mediaSvc.DeleteMediaParallel(context.Background(), newUploadedMedia)
+			}
 			return nil, fmt.Errorf("failed to upload new file %s: %w", f.Filename, err)
 		}
 		newUploadedMedia = append(newUploadedMedia, item)
@@ -514,9 +516,7 @@ func (s *ReviewService) UpdateReview(ctx context.Context, id string, input Updat
 		if input.Product.Category != "" {
 			rev.Product.Category = input.Product.Category
 		}
-		if input.Product.PurchaseLink != "" {
-			rev.Product.PurchaseLink = input.Product.PurchaseLink
-		}
+		rev.Product.PurchaseLink = input.Product.PurchaseLink
 		if input.Product.PurchaseType != "" {
 			rev.Product.PurchaseType = input.Product.PurchaseType
 		}
@@ -544,7 +544,20 @@ func (s *ReviewService) UpdateReview(ctx context.Context, id string, input Updat
 
 	_, err = s.reviewsColl.ReplaceOne(ctx, bson.M{"_id": oid}, rev)
 	if err != nil {
+		if len(newUploadedMedia) > 0 {
+			go s.mediaSvc.DeleteMediaParallel(context.Background(), newUploadedMedia)
+		}
 		return nil, fmt.Errorf("failed to update review: %w", err)
+	}
+
+	if foundUser && diff != 0 {
+		newTotal := int64(math.Max(0, float64(userDoc.TotalMediaBytes+diff)))
+		_, _ = s.usersColl.UpdateOne(ctx, bson.M{"_id": userDoc.ID}, bson.M{"$set": bson.M{"totalMediaBytes": newTotal}})
+	}
+
+	// Delete removed media concurrently via goroutines only after database replacement succeeds
+	if len(removedMedia) > 0 {
+		go s.mediaSvc.DeleteMediaParallel(context.Background(), removedMedia)
 	}
 
 	return &rev, nil
@@ -682,8 +695,8 @@ func (s *ReviewService) UpdatePurchaseInfo(ctx context.Context, id string, input
 		return nil, ErrUnauthorized
 	}
 
-	if input.PurchaseLink != "" {
-		rev.Product.PurchaseLink = input.PurchaseLink
+	if input.PurchaseLink != nil {
+		rev.Product.PurchaseLink = *input.PurchaseLink
 	}
 	if input.PurchaseType != "" {
 		rev.Product.PurchaseType = input.PurchaseType

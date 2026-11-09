@@ -72,3 +72,48 @@ func TestCommentJSONSerialization(t *testing.T) {
 		t.Errorf("expected ParentID %s, got %v", parentOID.Hex(), deserialized.ParentID)
 	}
 }
+
+func TestCommentUser_BSONDecode_ObjectID(t *testing.T) {
+	userOID := bson.NewObjectID()
+	bsonDoc := bson.M{
+		"id":         userOID,
+		"name":       "MongooseCommenter",
+		"profilePic": "https://img.com/commenter.png",
+	}
+	rawBytes, err := bson.Marshal(bsonDoc)
+	if err != nil {
+		t.Fatalf("failed to marshal raw BSON: %v", err)
+	}
+
+	var user models.CommentUser
+	if err := bson.Unmarshal(rawBytes, &user); err != nil {
+		t.Fatalf("failed to unmarshal BSON into CommentUser: %v", err)
+	}
+
+	if user.ID != userOID.Hex() {
+		t.Fatalf("expected user.ID %s, got %s", userOID.Hex(), user.ID)
+	}
+	if user.Name != "MongooseCommenter" {
+		t.Fatalf("expected name MongooseCommenter, got %s", user.Name)
+	}
+
+	// Test full Comment decode with user.id ObjectId
+	fullCommentBSON := bson.M{
+		"_id":      bson.NewObjectID(),
+		"reviewId": bson.NewObjectID(),
+		"text":     "Legacy comment",
+		"user":     bsonDoc,
+	}
+	cBytes, err := bson.Marshal(fullCommentBSON)
+	if err != nil {
+		t.Fatalf("failed to marshal full comment BSON: %v", err)
+	}
+
+	var comment models.Comment
+	if err := bson.Unmarshal(cBytes, &comment); err != nil {
+		t.Fatalf("failed to unmarshal legacy BSON comment: %v", err)
+	}
+	if comment.User.ID != userOID.Hex() {
+		t.Fatalf("expected comment.User.ID %s, got %s", userOID.Hex(), comment.User.ID)
+	}
+}

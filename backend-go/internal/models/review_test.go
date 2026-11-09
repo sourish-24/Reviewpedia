@@ -117,3 +117,52 @@ func TestReviewJSONSerialization(t *testing.T) {
 		t.Errorf("expected product name 'Sony WH-1000XM5', got %s", deserialized.Product.Name)
 	}
 }
+
+func TestReviewUser_BSONDecode_ObjectID(t *testing.T) {
+	userOID := bson.NewObjectID()
+	bsonDoc := bson.M{
+		"id":         userOID,
+		"name":       "MongooseUser",
+		"profilePic": "https://img.com/pic.png",
+	}
+	rawBytes, err := bson.Marshal(bsonDoc)
+	if err != nil {
+		t.Fatalf("failed to marshal raw BSON: %v", err)
+	}
+
+	var user models.ReviewUser
+	if err := bson.Unmarshal(rawBytes, &user); err != nil {
+		t.Fatalf("failed to unmarshal BSON into ReviewUser: %v", err)
+	}
+
+	if user.ID != userOID.Hex() {
+		t.Fatalf("expected user.ID %s, got %s", userOID.Hex(), user.ID)
+	}
+	if user.Name != "MongooseUser" {
+		t.Fatalf("expected name MongooseUser, got %s", user.Name)
+	}
+
+	// Test full Review decode with Mongoose user.id ObjectId
+	fullReviewBSON := bson.M{
+		"_id": bson.NewObjectID(),
+		"product": bson.M{
+			"name": "Legacy Phone",
+		},
+		"review": bson.M{
+			"rating": 4.0,
+		},
+		"user": bsonDoc,
+	}
+	revBytes, err := bson.Marshal(fullReviewBSON)
+	if err != nil {
+		t.Fatalf("failed to marshal full review BSON: %v", err)
+	}
+
+	var rev models.Review
+	if err := bson.Unmarshal(revBytes, &rev); err != nil {
+		t.Fatalf("failed to unmarshal legacy BSON review: %v", err)
+	}
+	if rev.User.ID != userOID.Hex() {
+		t.Fatalf("expected rev.User.ID %s, got %s", userOID.Hex(), rev.User.ID)
+	}
+}

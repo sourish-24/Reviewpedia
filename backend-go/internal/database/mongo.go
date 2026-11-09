@@ -27,6 +27,9 @@ func Connect(ctx context.Context, uri, dbName string) (*mongo.Database, error) {
 	clientOpts.SetMaxPoolSize(100)
 	clientOpts.SetMinPoolSize(10)
 	clientOpts.SetMaxConnIdleTime(5 * time.Minute)
+	clientOpts.SetBSONOptions(&options.BSONOptions{
+		ObjectIDAsHexString: true,
+	})
 
 	client, err := mongo.Connect(clientOpts)
 	if err != nil {
