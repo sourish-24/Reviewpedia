@@ -160,6 +160,23 @@ func GetRequiredIndexes() map[string][]mongo.IndexModel {
 				Options: options.Index().SetExpireAfterSeconds(600),
 			},
 		},
+		"b2b_clients": {
+			{
+				Keys:    bson.D{{Key: "client_id", Value: 1}},
+				Options: options.Index().SetUnique(true),
+			},
+			{
+				Keys: bson.D{{Key: "companyName", Value: 1}},
+			},
+		},
+		"outreach_logs": {
+			{
+				Keys: bson.D{{Key: "brandName", Value: 1}},
+			},
+			{
+				Keys: bson.D{{Key: "date", Value: -1}},
+			},
+		},
 	}
 }
 

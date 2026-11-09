@@ -11,6 +11,7 @@ import (
 
 	"reviewpedia-backend/internal/middleware"
 	"reviewpedia-backend/internal/services"
+	"reviewpedia-backend/internal/utils"
 )
 
 // ReviewHandler handles HTTP endpoints for reviews, likes, comments, and media.
@@ -309,7 +310,7 @@ func (h *ReviewHandler) UpdatePurchaseInfo(c *gin.Context) {
 	c.JSON(http.StatusOK, rev)
 }
 
-// GetLinkMetadata returns link preview metadata for a given URL.
+// GetLinkMetadata returns link preview metadata for a given URL using SSRF-safe scraping.
 func (h *ReviewHandler) GetLinkMetadata(c *gin.Context) {
 	var body struct {
 		URL string `json:"url"`
@@ -319,16 +320,15 @@ func (h *ReviewHandler) GetLinkMetadata(c *gin.Context) {
 		return
 	}
 
-	// Basic placeholder fallback or simple preview
+	metadata, err := utils.Fetch(body.URL)
+	if err != nil || metadata == nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "Could not fetch preview for this link"})
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"metadata": gin.H{
-			"url":         body.URL,
-			"title":       "Product Link",
-			"description": "",
-			"image":       "",
-			"siteName":    "",
-		},
+		"success":  true,
+		"metadata": metadata,
 	})
 }
 

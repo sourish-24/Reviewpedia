@@ -317,4 +317,34 @@ func TestReviewHandler_FullCRUDLifecycle(t *testing.T) {
 	if wDel.Code != http.StatusOK {
 		t.Fatalf("DELETE review failed with %d: %s", wDel.Code, wDel.Body.String())
 	}
+
+	// 8. POST /api/reviews/fetch-metadata
+	// 8a. No auth -> 401
+	wMetaNoAuth := httptest.NewRecorder()
+	reqMetaNoAuth, _ := http.NewRequest(http.MethodPost, "/api/reviews/fetch-metadata", bytes.NewBufferString(`{"url":"https://example.com"}`))
+	reqMetaNoAuth.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wMetaNoAuth, reqMetaNoAuth)
+	if wMetaNoAuth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for fetch-metadata without auth, got %d", wMetaNoAuth.Code)
+	}
+
+	// 8b. Empty URL -> 400
+	wMetaEmpty := httptest.NewRecorder()
+	reqMetaEmpty, _ := http.NewRequest(http.MethodPost, "/api/reviews/fetch-metadata", bytes.NewBufferString(`{"url":""}`))
+	reqMetaEmpty.Header.Set("Content-Type", "application/json")
+	reqMetaEmpty.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(wMetaEmpty, reqMetaEmpty)
+	if wMetaEmpty.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty URL, got %d", wMetaEmpty.Code)
+	}
+
+	// 8c. SSRF URL (blocked) -> 422
+	wMetaSSRF := httptest.NewRecorder()
+	reqMetaSSRF, _ := http.NewRequest(http.MethodPost, "/api/reviews/fetch-metadata", bytes.NewBufferString(`{"url":"http://127.0.0.1:8080/secret"}`))
+	reqMetaSSRF.Header.Set("Content-Type", "application/json")
+	reqMetaSSRF.Header.Set("Authorization", "Bearer "+token)
+	router.ServeHTTP(wMetaSSRF, reqMetaSSRF)
+	if wMetaSSRF.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 for SSRF URL, got %d", wMetaSSRF.Code)
+	}
 }

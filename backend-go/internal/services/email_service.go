@@ -15,6 +15,7 @@ import (
 // EmailService defines the interface for dispatching transactional emails.
 type EmailService interface {
 	SendOtpEmail(to, otp, purpose, username string) error
+	SendOutreachEmail(to, subject, htmlBody string) error
 }
 
 // ResendEmailService dispatches emails via the Resend HTTP REST API.
@@ -166,11 +167,51 @@ func (s *ResendEmailService) SendOtpEmail(to, otp, purpose, username string) err
 	return nil
 }
 
-// MockEmailService records dispatched emails in memory for unit and integration testing.
-type MockEmailService struct {
-	SentEmails []MockSentEmail
+// SendOutreachEmail sends an intelligence outreach briefing email via Resend.
+func (s *ResendEmailService) SendOutreachEmail(to, subject, htmlBody string) error {
+	log.Printf("\n======================================================\n📧 [REVIEWPEDIA OUTREACH] To: %s\n📋 Subject: %s\n======================================================\n", to, subject)
+
+	if s.apiKey == "" {
+		log.Println("⚠️ RESEND_API_KEY is not configured. Outreach email was logged to server console.")
+		return nil
+	}
+
+	payload := map[string]interface{}{
+		"from":    s.fromEmail,
+		"to":      []string{to},
+		"subject": subject,
+		"html":    htmlBody,
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to marshal email payload: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, s.apiURL, bytes.NewBuffer(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create http request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+s.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("resend request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var errResp map[string]interface{}
+		_ = json.NewDecoder(resp.Body).Decode(&errResp)
+		return fmt.Errorf("resend api error status %d: %v", resp.StatusCode, errResp)
+	}
+
+	return nil
 }
 
+// MockSentEmail records sent OTPs for tests.
 type MockSentEmail struct {
 	To       string
 	OTP      string
@@ -178,9 +219,24 @@ type MockSentEmail struct {
 	Username string
 }
 
+// MockOutreachEmail records sent outreach briefings for tests.
+type MockOutreachEmail struct {
+	To       string
+	Subject  string
+	HTMLBody string
+}
+
+// MockEmailService records dispatched emails in memory for unit and integration testing.
+type MockEmailService struct {
+	SentEmails     []MockSentEmail
+	OutreachEmails []MockOutreachEmail
+	SendError      error // Optional injected error to test failure/sandbox simulation
+}
+
 func NewMockEmailService() *MockEmailService {
 	return &MockEmailService{
-		SentEmails: make([]MockSentEmail, 0),
+		SentEmails:     make([]MockSentEmail, 0),
+		OutreachEmails: make([]MockOutreachEmail, 0),
 	}
 }
 
@@ -192,5 +248,18 @@ func (m *MockEmailService) SendOtpEmail(to, otp, purpose, username string) error
 		Username: username,
 	})
 	log.Printf("[MockEmailService] Sent OTP %s to %s for %s", otp, to, purpose)
+	return nil
+}
+
+func (m *MockEmailService) SendOutreachEmail(to, subject, htmlBody string) error {
+	if m.SendError != nil {
+		return m.SendError
+	}
+	m.OutreachEmails = append(m.OutreachEmails, MockOutreachEmail{
+		To:       to,
+		Subject:  subject,
+		HTMLBody: htmlBody,
+	})
+	log.Printf("[MockEmailService] Sent Outreach to %s: %s", to, subject)
 	return nil
 }
