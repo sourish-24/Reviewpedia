@@ -47,6 +47,7 @@ func main() {
 	authSvc := services.NewAuthService(db, cfg, emailSvc)
 	mediaSvc := services.NewMediaService(cfg.CloudinaryCloudName, cfg.CloudinaryAPIKey, cfg.CloudinaryAPISecret)
 	reviewSvc := services.NewReviewService(db, mediaSvc)
+	snippetSvc := services.NewSnippetService(db, mediaSvc)
 
 	router := gin.Default()
 
@@ -79,6 +80,7 @@ func main() {
 	// Mount API Route Groups
 	handlers.RegisterAuthRoutes(router.Group("/api/auth"), authSvc)
 	handlers.RegisterReviewRoutes(router.Group("/api/reviews"), reviewSvc, cfg.JWTSecret)
+	handlers.RegisterSnippetRoutes(router.Group("/api/snippets"), snippetSvc, cfg.JWTSecret)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

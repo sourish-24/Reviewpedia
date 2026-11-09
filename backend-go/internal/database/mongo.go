@@ -118,6 +118,26 @@ func GetRequiredIndexes() map[string][]mongo.IndexModel {
 				},
 			},
 		},
+		"snippets": {
+			{
+				Keys: bson.D{
+					{Key: "product.name", Value: "text"},
+					{Key: "product.brand", Value: "text"},
+					{Key: "caption", Value: "text"},
+				},
+				Options: options.Index().SetName("snippet_text_search"),
+			},
+			{
+				Keys: bson.D{
+					{Key: "product.category", Value: 1},
+				},
+			},
+			{
+				Keys: bson.D{
+					{Key: "createdAt", Value: -1},
+				},
+			},
+		},
 		"users": {
 			{
 				Keys:    bson.D{{Key: "username", Value: 1}},
