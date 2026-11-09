@@ -14,6 +14,8 @@ import (
 
 	"reviewpedia-backend/internal/config"
 	"reviewpedia-backend/internal/database"
+	"reviewpedia-backend/internal/handlers"
+	"reviewpedia-backend/internal/services"
 )
 
 func main() {
@@ -40,7 +42,30 @@ func main() {
 	}
 	log.Println("MongoDB indexes verified successfully.")
 
+	// Initialize Services
+	emailSvc := services.NewResendEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	authSvc := services.NewAuthService(db, cfg, emailSvc)
+	mediaSvc := services.NewMediaService(cfg.CloudinaryCloudName, cfg.CloudinaryAPIKey, cfg.CloudinaryAPISecret)
+	reviewSvc := services.NewReviewService(db, mediaSvc)
+
 	router := gin.Default()
+
+	// CORS Middleware
+	router.Use(func(c *gin.Context) {
+		origin := c.Request.Header.Get("Origin")
+		if origin != "" {
+			c.Header("Access-Control-Allow-Origin", origin)
+			c.Header("Access-Control-Allow-Credentials", "true")
+			c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
+			c.Header("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, PATCH, DELETE")
+		}
+
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
+		c.Next()
+	})
 
 	// Health check endpoint
 	router.GET("/health", func(c *gin.Context) {
@@ -50,6 +75,10 @@ func main() {
 			"time":     time.Now().UTC().Format(time.RFC3339),
 		})
 	})
+
+	// Mount API Route Groups
+	handlers.RegisterAuthRoutes(router.Group("/api/auth"), authSvc)
+	handlers.RegisterReviewRoutes(router.Group("/api/reviews"), reviewSvc, cfg.JWTSecret)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
