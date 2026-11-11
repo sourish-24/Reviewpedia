@@ -1,0 +1,213 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "reviews_search status 200": {
+                    "passes": 319,
+                    "fails": 0,
+                    "name": "reviews_search status 200",
+                    "path": "::reviews_search status 200",
+                    "id": "8f4a5e1983e7015305c91689816458d5"
+                },
+                "user_profile status 200": {
+                    "name": "user_profile status 200",
+                    "path": "::user_profile status 200",
+                    "id": "bb48e04316ba2b5be49752ab40a376c8",
+                    "passes": 171,
+                    "fails": 0
+                },
+                "reviews_feed status 200": {
+                    "name": "reviews_feed status 200",
+                    "path": "::reviews_feed status 200",
+                    "id": "e8858c3210d440dc79450576de3865c0",
+                    "passes": 232,
+                    "fails": 0
+                },
+                "reviews_category status 200": {
+                    "id": "128d04fc7681f0710606f368237f648f",
+                    "passes": 329,
+                    "fails": 0,
+                    "name": "reviews_category status 200",
+                    "path": "::reviews_category status 200"
+                },
+                "review_detail status 200": {
+                    "path": "::review_detail status 200",
+                    "id": "6c920cbac35cf44c6291264034e13ada",
+                    "passes": 374,
+                    "fails": 0,
+                    "name": "review_detail status 200"
+                },
+                "auth_me status 200": {
+                    "passes": 261,
+                    "fails": 0,
+                    "name": "auth_me status 200",
+                    "path": "::auth_me status 200",
+                    "id": "24fae4799e9ad50442d20ed0276d30c0"
+                }
+            }
+    },
+    "metrics": {
+        "endpoint_reviews_search_ms": {
+            "avg": 1228.258351724138,
+            "min": 146.4151,
+            "med": 1068.2037,
+            "max": 3228.2007,
+            "p(90)": 2082.9535,
+            "p(95)": 2485.7397499999934
+        },
+        "http_req_tls_handshaking": {
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0
+        },
+        "data_sent": {
+            "count": 245914,
+            "rate": 5397.772331628004
+        },
+        "iteration_duration": {
+            "med": 962.88175,
+            "max": 3948.8237,
+            "p(90)": 2366.32515,
+            "p(95)": 2931.523675,
+            "avg": 1136.9111389679715,
+            "min": 86.292
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 1086.2027215302492,
+            "min": 35.3592,
+            "med": 912.1577500000001,
+            "max": 3897.0104,
+            "p(90)": 2315.00695,
+            "p(95)": 2880.42045
+        },
+        "http_req_waiting": {
+            "p(90)": 2302.42755,
+            "p(95)": 2872.5094750000003,
+            "avg": 1079.1418894424673,
+            "min": 35.3592,
+            "med": 899.1828,
+            "max": 3896.25
+        },
+        "endpoint_auth_me_ms": {
+            "avg": 406.41825172413803,
+            "min": 35.3592,
+            "med": 212.8027,
+            "max": 1202.187,
+            "p(90)": 909.5393,
+            "p(95)": 958.8814
+        },
+        "vus": {
+            "value": 9,
+            "min": 3,
+            "max": 79
+        },
+        "endpoint_reviews_category_ms": {
+            "p(95)": 3032.9109999999996,
+            "avg": 1827.893114589665,
+            "min": 223.4264,
+            "med": 1887.991,
+            "max": 3852.2922,
+            "p(90)": 2958.43542
+        },
+        "http_reqs": {
+            "count": 1686,
+            "rate": 37.00742597462859
+        },
+        "iterations": {
+            "count": 1686,
+            "rate": 37.00742597462859
+        },
+        "endpoint_user_profile_ms": {
+            "p(90)": 933.2313,
+            "p(95)": 979.7643,
+            "avg": 396.7803409356725,
+            "min": 37.4527,
+            "med": 202.9009,
+            "max": 1216.8769
+        },
+        "http_req_duration": {
+            "avg": 1086.2027215302492,
+            "min": 35.3592,
+            "med": 912.1577500000001,
+            "max": 3897.0104,
+            "p(90)": 2315.00695,
+            "p(95)": 2880.42045
+        },
+        "http_req_connecting": {
+            "max": 6.2561,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.048527283511269295,
+            "min": 0,
+            "med": 0
+        },
+        "http_req_sending": {
+            "avg": 0.011953736654804271,
+            "min": 0,
+            "med": 0,
+            "max": 0.8626,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_blocked": {
+            "med": 0,
+            "max": 15.7559,
+            "p(90)": 0,
+            "p(95)": 0.41745,
+            "avg": 0.06888244365361806,
+            "min": 0
+        },
+        "vus_max": {
+            "value": 80,
+            "min": 80,
+            "max": 80
+        },
+        "endpoint_reviews_feed_ms": {
+            "min": 233.1786,
+            "med": 1717.3310000000001,
+            "max": 3897.0104,
+            "p(90)": 2871.2777600000004,
+            "p(95)": 2958.1716549999996,
+            "avg": 1686.808709051724
+        },
+        "http_req_receiving": {
+            "p(90)": 16.05755,
+            "p(95)": 38.565075,
+            "avg": 7.048878351126921,
+            "min": 0,
+            "med": 0.5219,
+            "max": 191.3478
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 1686,
+            "thresholds": {
+                "rate<0.05": false
+            },
+            "value": 0
+        },
+        "data_received": {
+            "count": 228051170,
+            "rate": 5005686.116371554
+        },
+        "checks": {
+            "fails": 0,
+            "passes": 1686,
+            "value": 1
+        },
+        "endpoint_review_detail_ms": {
+            "min": 82.3072,
+            "med": 827.1522,
+            "max": 2218.4904,
+            "p(90)": 1098.4773200000002,
+            "p(95)": 1213.8600099999999,
+            "avg": 729.6318639037428
+        }
+    }
+}

@@ -1,0 +1,96 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: C:\Users\musib\OneDrive\Desktop\reviewpedia\benchmarks\k6-runtime-cpu.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 150 max VUs, 47s max duration (incl. graceful stop):
+              * default: Up to 150 looping VUs for 17s over 3 stages (gracefulRampDown: 30s, gracefulStop: 30s)
+
+
+running (01.0s), 016/150 VUs, 4930 complete and 0 interrupted iterations
+default   [   6% ] 016/150 VUs  01.0s/17.0s
+
+running (02.0s), 033/150 VUs, 10646 complete and 0 interrupted iterations
+default   [  12% ] 033/150 VUs  02.0s/17.0s
+
+running (03.0s), 049/150 VUs, 16213 complete and 0 interrupted iterations
+default   [  18% ] 049/150 VUs  03.0s/17.0s
+
+running (04.0s), 058/150 VUs, 21838 complete and 0 interrupted iterations
+default   [  23% ] 058/150 VUs  04.0s/17.0s
+
+running (05.0s), 066/150 VUs, 27434 complete and 0 interrupted iterations
+default   [  29% ] 066/150 VUs  05.0s/17.0s
+
+running (06.0s), 074/150 VUs, 32886 complete and 0 interrupted iterations
+default   [  35% ] 074/150 VUs  06.0s/17.0s
+
+running (07.0s), 083/150 VUs, 38549 complete and 0 interrupted iterations
+default   [  41% ] 083/150 VUs  07.0s/17.0s
+
+running (08.0s), 091/150 VUs, 44218 complete and 0 interrupted iterations
+default   [  47% ] 091/150 VUs  08.0s/17.0s
+
+running (09.0s), 099/150 VUs, 49766 complete and 0 interrupted iterations
+default   [  53% ] 099/150 VUs  09.0s/17.0s
+
+running (10.0s), 108/150 VUs, 55532 complete and 0 interrupted iterations
+default   [  59% ] 108/150 VUs  10.0s/17.0s
+
+running (11.0s), 116/150 VUs, 61094 complete and 0 interrupted iterations
+default   [  65% ] 116/150 VUs  11.0s/17.0s
+
+running (12.0s), 124/150 VUs, 66646 complete and 0 interrupted iterations
+default   [  70% ] 124/150 VUs  12.0s/17.0s
+
+running (13.0s), 133/150 VUs, 72280 complete and 0 interrupted iterations
+default   [  76% ] 133/150 VUs  13.0s/17.0s
+
+running (14.0s), 141/150 VUs, 77994 complete and 0 interrupted iterations
+default   [  82% ] 141/150 VUs  14.0s/17.0s
+
+running (15.0s), 149/150 VUs, 83408 complete and 0 interrupted iterations
+default   [  88% ] 149/150 VUs  15.0s/17.0s
+
+running (16.0s), 078/150 VUs, 88647 complete and 0 interrupted iterations
+default   [  94% ] 078/150 VUs  16.0s/17.0s
+
+running (17.0s), 002/150 VUs, 94168 complete and 0 interrupted iterations
+default   [ 100% ] 002/150 VUs  17.0s/17.0s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 94244   5543.627811/s
+    checks_succeeded...: 100.00% 94244 out of 94244
+    checks_failed......: 0.00%   0 out of 94244
+
+    ✓ status is 401
+
+    HTTP
+    http_req_duration....: avg=14.99ms min=0s med=14.64ms max=146.4ms p(90)=25.53ms p(95)=30.1ms 
+    http_req_failed......: 100.00% 94244 out of 94244
+    http_reqs............: 94244   5543.627811/s
+
+    EXECUTION
+    iteration_duration...: avg=15.07ms min=0s med=14.75ms max=146.4ms p(90)=25.59ms p(95)=30.17ms
+    iterations...........: 94244   5543.627811/s
+    vus..................: 2       min=2              max=149
+    vus_max..............: 150     min=150            max=150
+
+    NETWORK
+    data_received........: 46 MB   2.7 MB/s
+    data_sent............: 33 MB   1.9 MB/s
+
+
+
+
+running (17.0s), 000/150 VUs, 94244 complete and 0 interrupted iterations
+default ✓ [ 100% ] 000/150 VUs  17s

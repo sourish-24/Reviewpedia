@@ -1,0 +1,213 @@
+{
+    "metrics": {
+        "checks": {
+            "passes": 1627,
+            "fails": 0,
+            "value": 1
+        },
+        "iterations": {
+            "count": 1627,
+            "rate": 35.57916299474543
+        },
+        "endpoint_reviews_feed_ms": {
+            "med": 1646.3560499999999,
+            "max": 4520.3678,
+            "p(90)": 2948.6533,
+            "p(95)": 3434.7246799999994,
+            "avg": 1700.561986776861,
+            "min": 214.4644
+        },
+        "endpoint_review_detail_ms": {
+            "min": 118.0673,
+            "med": 924.1203,
+            "max": 2069.8164,
+            "p(90)": 1669.3283,
+            "p(95)": 1778.3993,
+            "avg": 922.9096205607483
+        },
+        "data_sent": {
+            "count": 241472,
+            "rate": 5280.49886088947
+        },
+        "endpoint_auth_me_ms": {
+            "med": 289.6029,
+            "max": 1926.326,
+            "p(90)": 771.48694,
+            "p(95)": 887.2825699999997,
+            "avg": 379.6019955056181,
+            "min": 39.2894
+        },
+        "http_reqs": {
+            "count": 1627,
+            "rate": 35.57916299474543
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 939.492,
+            "max": 5276.267,
+            "p(90)": 2253.73264,
+            "p(95)": 2802.4935899999955,
+            "avg": 1112.8474771358337,
+            "min": 39.2894
+        },
+        "data_received": {
+            "count": 225720520,
+            "rate": 4936046.203035461
+        },
+        "iteration_duration": {
+            "med": 990.2623,
+            "max": 5326.7169,
+            "p(90)": 2304.46148,
+            "p(95)": 2854.2659099999955,
+            "avg": 1163.569755377996,
+            "min": 89.9012
+        },
+        "endpoint_reviews_category_ms": {
+            "avg": 1763.8347022364221,
+            "min": 211.4474,
+            "med": 1692.3348,
+            "max": 5276.267,
+            "p(90)": 3041.6330599999997,
+            "p(95)": 3521.4052199999987
+        },
+        "endpoint_reviews_search_ms": {
+            "min": 165.7333,
+            "med": 1071.1132,
+            "max": 4165.2889,
+            "p(90)": 2027.0140599999997,
+            "p(95)": 2210.6776699999996,
+            "avg": 1178.9494455089816
+        },
+        "endpoint_user_profile_ms": {
+            "avg": 370.731646,
+            "min": 42.2613,
+            "med": 257.73245,
+            "max": 1836.3894,
+            "p(90)": 777.09345,
+            "p(95)": 867.4696399999993
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_waiting": {
+            "med": 939.3095,
+            "max": 5276.267,
+            "p(90)": 2253.18184,
+            "p(95)": 2801.780709999996,
+            "avg": 1112.408096004917,
+            "min": 38.9199
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 4.1395,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.03438617086662569,
+            "min": 0
+        },
+        "http_req_sending": {
+            "min": 0,
+            "med": 0,
+            "max": 1.5654,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.005230178242163491
+        },
+        "http_req_receiving": {
+            "avg": 0.43415095267363274,
+            "min": 0,
+            "med": 0,
+            "max": 26.9575,
+            "p(90)": 0.99978,
+            "p(95)": 1.080779999999998
+        },
+        "vus": {
+            "value": 11,
+            "min": 3,
+            "max": 79
+        },
+        "vus_max": {
+            "value": 80,
+            "min": 80,
+            "max": 80
+        },
+        "http_req_blocked": {
+            "max": 15.2936,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.0461220036877689,
+            "min": 0,
+            "med": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 1627,
+            "thresholds": {
+                "rate<0.05": false
+            },
+            "value": 0
+        },
+        "http_req_duration": {
+            "p(90)": 2253.73264,
+            "p(95)": 2802.4935899999955,
+            "avg": 1112.8474771358337,
+            "min": 39.2894,
+            "med": 939.492,
+            "max": 5276.267
+        }
+    },
+    "root_group": {
+        "checks": {
+            "auth_me status 200": {
+                "path": "::auth_me status 200",
+                "id": "24fae4799e9ad50442d20ed0276d30c0",
+                "passes": 267,
+                "fails": 0,
+                "name": "auth_me status 200"
+            },
+            "reviews_feed status 200": {
+                "name": "reviews_feed status 200",
+                "path": "::reviews_feed status 200",
+                "id": "e8858c3210d440dc79450576de3865c0",
+                "passes": 242,
+                "fails": 0
+            },
+            "review_detail status 200": {
+                "name": "review_detail status 200",
+                "path": "::review_detail status 200",
+                "id": "6c920cbac35cf44c6291264034e13ada",
+                "passes": 321,
+                "fails": 0
+            },
+            "reviews_search status 200": {
+                "fails": 0,
+                "name": "reviews_search status 200",
+                "path": "::reviews_search status 200",
+                "id": "8f4a5e1983e7015305c91689816458d5",
+                "passes": 334
+            },
+            "user_profile status 200": {
+                "name": "user_profile status 200",
+                "path": "::user_profile status 200",
+                "id": "bb48e04316ba2b5be49752ab40a376c8",
+                "passes": 150,
+                "fails": 0
+            },
+            "reviews_category status 200": {
+                "passes": 313,
+                "fails": 0,
+                "name": "reviews_category status 200",
+                "path": "::reviews_category status 200",
+                "id": "128d04fc7681f0710606f368237f648f"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

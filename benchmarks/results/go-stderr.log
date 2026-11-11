@@ -1,0 +1,15 @@
+2026/11/11 22:24:47 Connecting to MongoDB at mongodb+srv://sourish:xxxxx@reviewpedia.ni0qsw4.mongodb.net/?appName=Reviewpedia (database: test)...
+2026/11/11 22:24:48 MongoDB connected successfully.
+2026/11/11 22:24:48 Ensuring required MongoDB indexes...
+2026/11/11 22:24:48 MongoDB: verified 2 indexes on collection 'messages': [conversationId_1_createdAt_1 conversationId_1_sender_1_read_1]
+2026/11/11 22:24:48 MongoDB: verified 2 indexes on collection 'conversations': [participants_1 updatedAt_-1]
+2026/11/11 22:24:48 MongoDB: verified 2 indexes on collection 'users': [username_1 email_1]
+2026/11/11 22:24:49 MongoDB: verified 2 indexes on collection 'emailotps': [email_1_purpose_1 createdAt_1]
+2026/11/11 22:24:49 MongoDB: index on 'reviews' already exists with matching spec ((IndexOptionsConflict) An equivalent index already exists with a different name and options. Requested index: { v: 2, key: { _fts: "text", _ftsx: 1 }, name: "product.name_text_product.brand_text_review.text_text_location.city_text", weights: { location.city: 1, product.brand: 1, product.name: 1, review.text: 1 }, default_language: "english", language_override: "language", textIndexVersion: 3 }, existing index: { v: 2, key: { _fts: "text", _ftsx: 1 }, name: "product.name_text_review.text_text_review.title_text_location.city_text", background: true, weights: { location.city: 1, product.name: 1, review.text: 1, review.title: 1 }, default_language: "english", language_override: "language", textIndexVersion: 3 }), keeping existing.
+2026/11/11 22:24:49 MongoDB: verified 4 indexes on collection 'reviews': [location.h3Index_1 product.category_1 user.id_1 user.name_1]
+2026/11/11 22:24:49 MongoDB: verified 2 indexes on collection 'comments': [reviewId_1_createdAt_-1 parentId_1]
+2026/11/11 22:24:49 MongoDB: verified 3 indexes on collection 'snippets': [product.name_text_product.brand_text_caption_text product.category_1 createdAt_-1]
+2026/11/11 22:24:49 MongoDB: verified 2 indexes on collection 'b2b_clients': [client_id_1 companyName_1]
+2026/11/11 22:24:50 MongoDB: verified 2 indexes on collection 'outreach_logs': [brandName_1 date_-1]
+2026/11/11 22:24:50 MongoDB indexes verified successfully.
+2026/11/11 22:24:50 Reviewpedia Go Backend listening on port 3001
