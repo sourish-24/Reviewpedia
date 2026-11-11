@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -215,28 +216,41 @@ func (s *ReviewService) GetReviewByID(ctx context.Context, id string) (*models.R
 		return nil, err
 	}
 
-	// Resolve author profilePic
-	profilePic := ""
-	if rev.User.ID != "" {
-		if userOID, err := bson.ObjectIDFromHex(rev.User.ID); err == nil {
+	// Resolve author profilePic and count comments concurrently
+	var wg sync.WaitGroup
+	var profilePic string
+	var count int64
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		projOpts := options.FindOne().SetProjection(bson.M{"profilePic": 1})
+		if rev.User.ID != "" {
+			if userOID, err := bson.ObjectIDFromHex(rev.User.ID); err == nil {
+				var u models.User
+				if err := s.usersColl.FindOne(ctx, bson.M{"_id": userOID}, projOpts).Decode(&u); err == nil {
+					profilePic = u.ProfilePic
+					return
+				}
+			}
+		}
+		if rev.User.Name != "" {
 			var u models.User
-			if err := s.usersColl.FindOne(ctx, bson.M{"_id": userOID}).Decode(&u); err == nil {
+			if err := s.usersColl.FindOne(ctx, bson.M{"username": rev.User.Name}, projOpts).Decode(&u); err == nil {
 				profilePic = u.ProfilePic
 			}
 		}
-	}
-	if profilePic == "" && rev.User.Name != "" {
-		var u models.User
-		if err := s.usersColl.FindOne(ctx, bson.M{"username": rev.User.Name}).Decode(&u); err == nil {
-			profilePic = u.ProfilePic
-		}
-	}
+	}()
+
+	go func() {
+		defer wg.Done()
+		count, _ = s.commentsColl.CountDocuments(ctx, bson.M{"reviewId": rev.ID})
+	}()
+
+	wg.Wait()
 	if profilePic != "" {
 		rev.User.ProfilePic = profilePic
 	}
-
-	// Count comments
-	count, _ := s.commentsColl.CountDocuments(ctx, bson.M{"reviewId": rev.ID})
 	rev.CommentsCount = int(count)
 	if rev.Likes == nil {
 		rev.Likes = []string{}
@@ -993,58 +1007,71 @@ func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, revie
 	}
 
 	userMap := make(map[string]string)
-	if len(userOIDs) > 0 || len(usernames) > 0 {
-		var userFilter bson.M
-		if len(userOIDs) > 0 && len(usernames) > 0 {
-			userFilter = bson.M{"$or": []bson.M{
-				{"_id": bson.M{"$in": userOIDs}},
-				{"username": bson.M{"$in": usernames}},
-			}}
-		} else if len(userOIDs) > 0 {
-			userFilter = bson.M{"_id": bson.M{"$in": userOIDs}}
-		} else {
-			userFilter = bson.M{"username": bson.M{"$in": usernames}}
-		}
+	countMap := make(map[string]int)
 
-		cursor, err := s.usersColl.Find(ctx, userFilter)
-		if err == nil {
-			defer cursor.Close(ctx)
-			var users []models.User
-			if err := cursor.All(ctx, &users); err == nil {
-				for _, u := range users {
-					if u.ProfilePic != "" {
-						userMap[u.ID.Hex()] = u.ProfilePic
-						userMap[u.Username] = u.ProfilePic
+	var wg sync.WaitGroup
+	if len(userOIDs) > 0 || len(usernames) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var userFilter bson.M
+			if len(userOIDs) > 0 && len(usernames) > 0 {
+				userFilter = bson.M{"$or": []bson.M{
+					{"_id": bson.M{"$in": userOIDs}},
+					{"username": bson.M{"$in": usernames}},
+				}}
+			} else if len(userOIDs) > 0 {
+				userFilter = bson.M{"_id": bson.M{"$in": userOIDs}}
+			} else {
+				userFilter = bson.M{"username": bson.M{"$in": usernames}}
+			}
+
+			findOpts := options.Find().SetProjection(bson.M{"username": 1, "profilePic": 1})
+			cursor, err := s.usersColl.Find(ctx, userFilter, findOpts)
+			if err == nil {
+				defer cursor.Close(ctx)
+				var users []models.User
+				if err := cursor.All(ctx, &users); err == nil {
+					for _, u := range users {
+						if u.ProfilePic != "" {
+							userMap[u.ID.Hex()] = u.ProfilePic
+							userMap[u.Username] = u.ProfilePic
+						}
 					}
 				}
 			}
-		}
+		}()
 	}
 
-	// Aggregate comment counts
-	countMap := make(map[string]int)
-	pipeline := mongo.Pipeline{
-		bson.D{{Key: "$match", Value: bson.D{{Key: "reviewId", Value: bson.D{{Key: "$in", Value: reviewOIDs}}}}}},
-		bson.D{{Key: "$group", Value: bson.D{
-			{Key: "_id", Value: "$reviewId"},
-			{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
-		}}},
-	}
-
-	cursor, err := s.commentsColl.Aggregate(ctx, pipeline)
-	if err == nil {
-		defer cursor.Close(ctx)
-		type countResult struct {
-			ReviewID bson.ObjectID `bson:"_id"`
-			Count    int           `bson:"count"`
+	// Aggregate comment counts concurrently
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		pipeline := mongo.Pipeline{
+			bson.D{{Key: "$match", Value: bson.D{{Key: "reviewId", Value: bson.D{{Key: "$in", Value: reviewOIDs}}}}}},
+			bson.D{{Key: "$group", Value: bson.D{
+				{Key: "_id", Value: "$reviewId"},
+				{Key: "count", Value: bson.D{{Key: "$sum", Value: 1}}},
+			}}},
 		}
-		var results []countResult
-		if err := cursor.All(ctx, &results); err == nil {
-			for _, res := range results {
-				countMap[res.ReviewID.Hex()] = res.Count
+
+		cursor, err := s.commentsColl.Aggregate(ctx, pipeline)
+		if err == nil {
+			defer cursor.Close(ctx)
+			type countResult struct {
+				ReviewID bson.ObjectID `bson:"_id"`
+				Count    int           `bson:"count"`
+			}
+			var results []countResult
+			if err := cursor.All(ctx, &results); err == nil {
+				for _, res := range results {
+					countMap[res.ReviewID.Hex()] = res.Count
+				}
 			}
 		}
-	}
+	}()
+
+	wg.Wait()
 
 	for i := range reviews {
 		idHex := reviews[i].ID.Hex()

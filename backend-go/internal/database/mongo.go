@@ -104,6 +104,11 @@ func GetRequiredIndexes() map[string][]mongo.IndexModel {
 					{Key: "user.id", Value: 1},
 				},
 			},
+			{
+				Keys: bson.D{
+					{Key: "user.name", Value: 1},
+				},
+			},
 		},
 		"comments": {
 			{
