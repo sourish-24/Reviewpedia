@@ -8,6 +8,7 @@ import { formatDate } from '../utils/dateUtils';
 import { getReviewUrl } from '../utils/urlUtils';
 import ReviewClampedText from './ReviewClampedText';
 import StarRating from './StarRating';
+import RoleBadge from './RoleBadge';
 import { getJsonAuthHeaders, getAuthHeaders } from '../utils/apiUtils';
 
 export default function MultiReviewCard({ reviews, onClose, onUserClick, currentUser, onDeleteSuccess, onEdit, isMyReviews, onLikeToggle }) {
@@ -178,7 +179,8 @@ export default function MultiReviewCard({ reviews, onClose, onUserClick, current
                     {currentUser && (
                         currentUser.username === review.user?.name ||
                         (currentUser.id && review.user?.id && (currentUser.id === review.user.id || currentUser.id.toString() === review.user.id.toString())) ||
-                        (currentUser._id && review.user?.id && (currentUser._id === review.user.id || currentUser._id.toString() === review.user.id.toString()))
+                        (currentUser._id && review.user?.id && (currentUser._id === review.user.id || currentUser._id.toString() === review.user.id.toString())) ||
+                        ['admin', 'moderator'].includes(currentUser.role)
                     ) && (
                         <div style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center', zIndex: 5 }}>
                             {onEdit && (
@@ -296,13 +298,14 @@ export default function MultiReviewCard({ reviews, onClose, onUserClick, current
                                          style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} 
                                      />
                                  ) : (
-                                     <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#e4e4e7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--primary)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', flexShrink: 0 }}>
-                                     {review.user?.name ? review.user.name[0] : '?'}
+                                     <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#0ea5e9', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem', flexShrink: 0 }}>
+                                       {review.user?.name?.[0]?.toUpperCase() || '?'}
                                      </div>
                                  )}
                                  <div style={{ minWidth: 0 }}>
-                                     <p style={{ fontWeight: 600, fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: 5, margin: 0, color: '#18181b', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+                                     <p style={{ fontWeight: 600, fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', margin: 0, color: '#18181b', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                                          {review.user?.name || 'Anonymous'} 
+                                         <RoleBadge role={review.user?.role} />
                                          {(review.analytics?.trustScore || 0) > 80 && <CheckCircle size={14} color="var(--primary)" style={{ flexShrink: 0 }} />}
                                      </p>
                                  </div>

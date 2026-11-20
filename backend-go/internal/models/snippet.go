@@ -21,6 +21,7 @@ type SnippetUser struct {
 	ID         string `bson:"id,omitempty" json:"id"`
 	Name       string `bson:"name,omitempty" json:"name"`
 	ProfilePic string `bson:"profilePic,omitempty" json:"profilePic"`
+	Role       string `bson:"role,omitempty" json:"role,omitempty"`
 }
 
 // UnmarshalBSON safely decodes SnippetUser when user.id is either a BSON ObjectID or string.
@@ -38,6 +39,11 @@ func (u *SnippetUser) UnmarshalBSON(data []byte) error {
 	if val, err := raw.LookupErr("profilePic"); err == nil {
 		if s, ok := val.StringValueOK(); ok {
 			u.ProfilePic = s
+		}
+	}
+	if val, err := raw.LookupErr("role"); err == nil {
+		if s, ok := val.StringValueOK(); ok {
+			u.Role = s
 		}
 	}
 	if val, err := raw.LookupErr("id"); err == nil {
@@ -65,6 +71,9 @@ func (u SnippetUser) MarshalBSON() ([]byte, error) {
 	}
 	if u.ProfilePic != "" {
 		doc = append(doc, bson.E{Key: "profilePic", Value: u.ProfilePic})
+	}
+	if u.Role != "" {
+		doc = append(doc, bson.E{Key: "role", Value: u.Role})
 	}
 	return bson.Marshal(doc)
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { MessageSquare, Heart, CornerDownRight, Trash2, Send, Plus, Minus, User as UserIcon } from 'lucide-react';
 import { formatDate } from '../utils/dateUtils';
 import { getAuthHeaders, getJsonAuthHeaders } from '../utils/apiUtils';
+import RoleBadge from './RoleBadge';
 
 /**
  * Formats a date into human-friendly relative time (e.g. "2h ago", "3d ago", "2mo ago")
@@ -148,7 +149,8 @@ export default function CommentSection({
         user: {
           id: currentUser.id || currentUser._id,
           name: currentUser.username,
-          profilePic: currentUser.profilePic || ''
+          profilePic: currentUser.profilePic || '',
+          role: currentUser.role || 'user'
         },
         text: topCommentText.trim(),
         parentId: null,
@@ -209,7 +211,8 @@ export default function CommentSection({
         user: {
           id: currentUser.id || currentUser._id,
           name: currentUser.username,
-          profilePic: currentUser.profilePic || ''
+          profilePic: currentUser.profilePic || '',
+          role: currentUser.role || 'user'
         },
         text: replyText.trim(),
         likes: [],
@@ -605,7 +608,7 @@ function CommentNode({
   const isAuthor = currentUser && (
     (node.user?.id && (currentUser.id?.toString() === node.user.id.toString() || currentUser._id?.toString() === node.user.id.toString())) ||
     (node.user?.name && currentUser.username === node.user.name) ||
-    currentUser.role === 'admin'
+    ['admin', 'moderator'].includes(currentUser.role)
   );
 
   return (
@@ -722,6 +725,8 @@ function CommentNode({
             <span style={{ fontWeight: 600, fontSize: '0.88rem', color: isDark ? '#f8fafc' : '#0f172a' }}>
               @{node.user?.name || 'Anonymous'}
             </span>
+
+            <RoleBadge role={node.user?.role} theme={isDark ? 'dark' : 'light'} />
 
             {isOP && (
               <span style={{ backgroundColor: 'rgba(14, 165, 233, 0.15)', color: '#38bdf8', fontSize: '0.72rem', fontWeight: 700, padding: '1px 6px', borderRadius: '4px' }}>

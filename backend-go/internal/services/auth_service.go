@@ -127,14 +127,17 @@ type ProfileUpdateRequest struct {
 
 // AuthService encapsulates authentication, user management, and OTP operations.
 type AuthService struct {
-	db         *mongo.Database
-	cfg        *config.Config
-	emailSvc   EmailService
-	userCol    *mongo.Collection
-	otpCol     *mongo.Collection
-	reviewCol  *mongo.Collection
-	convoCol   *mongo.Collection
-	messageCol *mongo.Collection
+	db          *mongo.Database
+	cfg         *config.Config
+	emailSvc    EmailService
+	mediaSvc    *MediaService
+	userCol     *mongo.Collection
+	otpCol      *mongo.Collection
+	reviewCol   *mongo.Collection
+	commentCol  *mongo.Collection
+	snippetCol  *mongo.Collection
+	convoCol    *mongo.Collection
+	messageCol  *mongo.Collection
 }
 
 // NewAuthService constructs an AuthService instance.
@@ -149,9 +152,21 @@ func NewAuthService(db *mongo.Database, cfg *config.Config, emailSvc EmailServic
 		userCol:    db.Collection("users"),
 		otpCol:     db.Collection("emailotps"),
 		reviewCol:  db.Collection("reviews"),
+		commentCol: db.Collection("comments"),
+		snippetCol: db.Collection("snippets"),
 		convoCol:   db.Collection("conversations"),
 		messageCol: db.Collection("messages"),
 	}
+}
+
+// DB returns the underlying MongoDB database handle.
+func (s *AuthService) DB() *mongo.Database {
+	return s.db
+}
+
+// SetMediaService attaches an optional MediaService for cascading Cloudinary cleanup on account deletion.
+func (s *AuthService) SetMediaService(mediaSvc *MediaService) {
+	s.mediaSvc = mediaSvc
 }
 
 // Config returns the associated application configuration.
@@ -344,6 +359,14 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*model
 		return nil, "", errors.New("Invalid credentials")
 	}
 
+	if user.IsBanned {
+		msg := "Your account has been banned."
+		if strings.TrimSpace(user.BanReason) != "" {
+			msg += " Reason: " + strings.TrimSpace(user.BanReason)
+		}
+		return nil, "", errors.New(msg)
+	}
+
 	token, err := GenerateToken(&user, s.cfg.JWTSecret)
 	if err != nil {
 		return nil, "", err
@@ -499,6 +522,10 @@ func (s *AuthService) SendForgotPasswordOtp(ctx context.Context, email string) e
 		return fmt.Errorf("database query error: %w", err)
 	}
 
+	if user.IsBanned {
+		return errors.New("Your account has been banned")
+	}
+
 	otp, err := GenerateOTP()
 	if err != nil {
 		return err
@@ -547,6 +574,10 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, otp, newPassword
 		return nil, "", fmt.Errorf("database query error: %w", err)
 	}
 
+	if user.IsBanned {
+		return nil, "", errors.New("Your account has been banned")
+	}
+
 	hashedPassword, err := HashPassword(newPassword)
 	if err != nil {
 		return nil, "", err
@@ -574,7 +605,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, otp, newPassword
 	return &user, token, nil
 }
 
-// DeleteAccount deletes a user and cascades deletion to reviews, conversations, and messages.
+// DeleteAccount validates email confirmation for self-deletion and cascades deletion across user data.
 func (s *AuthService) DeleteAccount(ctx context.Context, userId, confirmEmail string) error {
 	user, err := s.GetUserByID(ctx, userId)
 	if err != nil {
@@ -586,15 +617,71 @@ func (s *AuthService) DeleteAccount(ctx context.Context, userId, confirmEmail st
 		return errors.New("Email address does not match")
 	}
 
-	// 1. Delete user's reviews
-	_, _ = s.reviewCol.DeleteMany(ctx, bson.M{
+	return s.deleteUserCascade(ctx, user)
+}
+
+// DeleteUserByID removes a user and all associated data directly (used by admin user deletion).
+func (s *AuthService) DeleteUserByID(ctx context.Context, userId string) error {
+	user, err := s.GetUserByID(ctx, userId)
+	if err != nil {
+		return err
+	}
+	return s.deleteUserCascade(ctx, user)
+}
+
+// deleteUserCascade removes reviews, snippets, comments, chats, OTPs, and media owned by the given user.
+func (s *AuthService) deleteUserCascade(ctx context.Context, user *models.User) error {
+	userIDFilter := bson.M{
 		"$or": []bson.M{
 			{"user.id": user.ID.Hex()},
 			{"user.id": user.ID},
 		},
-	})
+	}
 
-	// 2. Find and delete user conversations and their messages
+	var mediaToDelete []models.MediaItem
+
+	// 1. Collect media from reviews authored by the user, then delete reviews
+	if revCur, err := s.reviewCol.Find(ctx, userIDFilter); err == nil && revCur != nil {
+		var userReviews []models.Review
+		if err := revCur.All(ctx, &userReviews); err == nil {
+			for _, r := range userReviews {
+				mediaToDelete = append(mediaToDelete, r.ReviewContent.Media...)
+			}
+		}
+		revCur.Close(ctx)
+	}
+	_, _ = s.reviewCol.DeleteMany(ctx, userIDFilter)
+
+	// 2. Delete user's comments on reviews and embedded comments on snippets
+	if s.commentCol != nil {
+		_, _ = s.commentCol.DeleteMany(ctx, userIDFilter)
+	}
+	if s.snippetCol != nil {
+		if snipCur, err := s.snippetCol.Find(ctx, userIDFilter); err == nil && snipCur != nil {
+			var userSnippets []models.Snippet
+			if err := snipCur.All(ctx, &userSnippets); err == nil {
+				for _, sn := range userSnippets {
+					if sn.VideoURL != "" {
+						mediaToDelete = append(mediaToDelete, models.MediaItem{Type: "video", URL: sn.VideoURL})
+					}
+					if sn.ThumbnailURL != "" {
+						mediaToDelete = append(mediaToDelete, models.MediaItem{Type: "image", URL: sn.ThumbnailURL})
+					}
+				}
+			}
+			snipCur.Close(ctx)
+		}
+		_, _ = s.snippetCol.DeleteMany(ctx, userIDFilter)
+		_, _ = s.snippetCol.UpdateMany(ctx, bson.M{}, bson.M{
+			"$pull": bson.M{
+				"comments": bson.M{
+					"user.id": bson.M{"$in": []interface{}{user.ID.Hex(), user.ID}},
+				},
+			},
+		})
+	}
+
+	// 3. Find and delete user conversations and their messages
 	cur, err := s.convoCol.Find(ctx, bson.M{"participants": bson.M{"$in": []interface{}{user.ID.Hex(), user.ID}}})
 	if err == nil && cur != nil {
 		type convoDoc struct {
@@ -618,10 +705,19 @@ func (s *AuthService) DeleteAccount(ctx context.Context, userId, confirmEmail st
 		}
 	}
 
-	// 3. Delete user document
+	// 4. Clean up any pending OTPs for this email
+	if s.otpCol != nil && user.Email != "" {
+		_, _ = s.otpCol.DeleteMany(ctx, bson.M{"email": strings.ToLower(strings.TrimSpace(user.Email))})
+	}
+
+	// 5. Delete user document
 	_, err = s.userCol.DeleteOne(ctx, bson.M{"_id": user.ID})
 	if err != nil {
 		return fmt.Errorf("failed deleting user document: %w", err)
+	}
+
+	if s.mediaSvc != nil && len(mediaToDelete) > 0 {
+		go s.mediaSvc.DeleteMediaParallel(context.Background(), mediaToDelete)
 	}
 
 	return nil

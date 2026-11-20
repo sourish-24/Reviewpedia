@@ -49,6 +49,7 @@ func main() {
 	emailSvc := services.NewResendEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
 	authSvc := services.NewAuthService(db, cfg, emailSvc)
 	mediaSvc := services.NewMediaService(cfg.CloudinaryCloudName, cfg.CloudinaryAPIKey, cfg.CloudinaryAPISecret)
+	authSvc.SetMediaService(mediaSvc)
 	reviewSvc := services.NewReviewService(db, mediaSvc)
 	snippetSvc := services.NewSnippetService(db, mediaSvc)
 	agentSvc := services.NewAgentService(db, cfg, emailSvc)
@@ -57,6 +58,7 @@ func main() {
 	hub := websocket.NewHub()
 	go hub.Run()
 	chatSvc := services.NewChatService(db, mediaSvc, hub)
+	adminSvc := services.NewAdminService(db, authSvc, hub)
 
 	router := gin.Default()
 
@@ -94,6 +96,7 @@ func main() {
 	handlers.RegisterSnippetRoutes(router.Group("/api/snippets"), snippetSvc, cfg.JWTSecret)
 	handlers.RegisterChatRoutes(router, chatSvc, hub, cfg.JWTSecret)
 	handlers.RegisterAgentRoutes(router.Group("/api/agents"), agentSvc, cfg.JWTSecret)
+	handlers.RegisterAdminRoutes(router.Group("/api/admin"), adminSvc, cfg.JWTSecret, db)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

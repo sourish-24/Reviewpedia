@@ -13,6 +13,7 @@ import AuthModal from './components/AuthModal';
 import ChatApp from './components/ChatApp';
 import ReviewDetailPage from './components/ReviewDetailPage';
 import SnippetsPage from './components/SnippetsPage';
+import AdminPanel from './components/AdminPanel';
 import StarRating from './components/StarRating';
 import NotificationIcon from './components/NotificationIcon';
 import ChatIcon from './components/ChatIcon';
@@ -40,6 +41,7 @@ function App() {
   else if (location.pathname.startsWith('/profile')) appMode = 'myProfileSettings';
   else if (location.pathname.startsWith('/chat')) appMode = 'chat';
   else if (location.pathname.startsWith('/snippets') || location.pathname.startsWith('/snippet/')) appMode = 'snippets';
+  else if (location.pathname.startsWith('/admin')) appMode = 'admin';
   else if (location.pathname.startsWith('/reviews/') || location.pathname.startsWith('/review/')) appMode = 'reviewDetail';
   const [selectedLocationReviews, setSelectedLocationReviews] = useState(null);
   const [selectedReview, setSelectedReview] = useState(null);
@@ -66,8 +68,14 @@ function App() {
   const [marketResearchEmail, setMarketResearchEmail] = useState('');
   
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const { user, logout, setUser } = useAuth();
+  const { user, logout, setUser, loading: authLoading } = useAuth();
   const { unreadChatCount } = useChat();
+
+  useEffect(() => {
+    if (!authLoading && appMode === 'admin' && user?.role !== 'admin') {
+      navigate('/', { replace: true });
+    }
+  }, [authLoading, appMode, user?.role, navigate]);
 
   React.useEffect(() => {
     // Reset all review windows on route change
@@ -258,7 +266,7 @@ function App() {
   return (
     <div className="app-container">
       {/* Mounted map instance when in map-active views */}
-      {appMode !== 'chat' && appMode !== 'snippets' && (
+      {appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'admin' && (
         <AppMap 
           ref={mapComponentRef} 
           onReviewSelect={handleReviewSelect} 
@@ -530,7 +538,7 @@ function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '16px', borderTop: '1px solid #e4e4e7', marginTop: '4px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#e4e4e7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--primary)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', flexShrink: 0 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#0ea5e9', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem', flexShrink: 0 }}>
                       R
                     </div>
                     <div style={{ minWidth: 0 }}>
@@ -601,7 +609,7 @@ function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '16px', borderTop: '1px solid #e4e4e7', marginTop: '4px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#e4e4e7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--primary)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', flexShrink: 0 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#0ea5e9', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem', flexShrink: 0 }}>
                       P
                     </div>
                     <div style={{ minWidth: 0 }}>
@@ -672,7 +680,7 @@ function App() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '16px', borderTop: '1px solid #e4e4e7', marginTop: '4px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#e4e4e7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--primary)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', flexShrink: 0 }}>
+                    <div style={{ width: 32, height: 32, borderRadius: '50%', backgroundColor: '#0ea5e9', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '0.85rem', flexShrink: 0 }}>
                       A
                     </div>
                     <div style={{ minWidth: 0 }}>
@@ -951,7 +959,7 @@ function App() {
       )}
 
       {/* Navigation Header for Consumer & Business Views */}
-      {appMode !== 'landing' && appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && (
+      {appMode !== 'landing' && appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'admin' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && (
         <div style={{ position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
           <div style={{ position: 'relative', width: 'min(600px, calc(100vw - 40px))', margin: '0 auto', display: 'flex', justifyContent: 'center' }}>
               <header style={{
@@ -1217,7 +1225,7 @@ function App() {
       )}
 
       {/* Top Left: Back Button for Browse / Map views */}
-      {appMode !== 'landing' && appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && (
+      {appMode !== 'landing' && appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'admin' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && (
           <div style={{ position: 'absolute', top: 20, left: 30, zIndex: 900 }}>
               <button 
                   onClick={() => {
@@ -1250,7 +1258,7 @@ function App() {
           </div>
       )}
 
-      {appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && !user && (
+      {appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'admin' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && !user && (
           <div style={{ position: 'absolute', top: 20, right: 30, zIndex: 1001, display: 'flex', alignItems: 'center', gap: '14px' }}>
               <SnippetsIcon color="#000000" fillColor="#F8F4F0" hoverColor="#0ea5e9" size={22} onClick={() => navigate('/snippets')} />
               <button 
@@ -1269,7 +1277,7 @@ function App() {
           </div>
       )}
 
-      {appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && user && (
+      {appMode !== 'chat' && appMode !== 'snippets' && appMode !== 'admin' && appMode !== 'myProfileSettings' && appMode !== 'reviewDetail' && user && (
           <div style={{ position: 'absolute', top: 20, right: 30, zIndex: 1001, display: 'flex', alignItems: 'center', gap: '14px' }}>
              <SnippetsIcon color="#000000" fillColor="#F8F4F0" hoverColor="#0ea5e9" size={22} onClick={() => navigate('/snippets')} />
              <ChatIcon unreadCount={unreadChatCount} color="#000000" fillColor="#F8F4F0" hoverColor="#0ea5e9" size={22} onClick={() => navigate('/chat')} />
@@ -1345,6 +1353,7 @@ function App() {
         <UserProfile 
             username={typeof selectedUser === 'object' ? (selectedUser.name || selectedUser.username) : selectedUser} 
             userProfilePic={typeof selectedUser === 'object' ? selectedUser.profilePic : null}
+            userRole={typeof selectedUser === 'object' ? selectedUser.role : null}
             onClose={() => setSelectedUser(null)} 
             onChatClick={() => {
                 const targetUsername = typeof selectedUser === 'object' ? (selectedUser.name || selectedUser.username) : selectedUser;
@@ -1407,6 +1416,10 @@ function App() {
             navigate('/chat');
           }}
         />
+      )}
+
+      {appMode === 'admin' && user?.role === 'admin' && (
+        <AdminPanel currentUser={user} logout={logout} />
       )}
 
     </div>

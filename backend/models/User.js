@@ -23,8 +23,20 @@ const UserSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['user', 'admin', 'b2b'],
+    enum: ['user', 'moderator', 'admin', 'b2b'],
     default: 'user'
+  },
+  isBanned: {
+    type: Boolean,
+    default: false
+  },
+  banReason: {
+    type: String,
+    default: ''
+  },
+  bannedAt: {
+    type: Date,
+    default: null
   },
   profilePic: {
     type: String,

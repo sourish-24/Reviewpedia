@@ -58,10 +58,17 @@ func setupTestAgentRouter(t *testing.T, geminiKey string, geminiURL string) (*gi
 	handlers.RegisterAgentRoutes(router.Group("/api/agents"), agentSvc, jwtSecret)
 
 	// Generate a valid JWT token for auth
+	now := time.Now()
 	user := &models.User{
-		ID:       bson.NewObjectID(),
-		Username: "agentuser",
-		Role:     "user",
+		ID:        bson.NewObjectID(),
+		Username:  "agentuser",
+		Email:     "agentuser@example.com",
+		Role:      "user",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if _, err := db.Collection("users").InsertOne(ctx, user); err != nil {
+		t.Fatalf("failed to insert test agent user: %v", err)
 	}
 	token, err := services.GenerateToken(user, jwtSecret)
 	if err != nil {

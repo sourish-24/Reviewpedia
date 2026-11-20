@@ -33,22 +33,23 @@ func RegisterSnippetRoutes(r *gin.RouterGroup, svc *services.SnippetService, jwt
 	}
 
 	h := NewSnippetHandler(svc)
+	db := svc.UsersCollection().Database()
 
-	r.GET("", middleware.OptionalAuth(secret), h.GetSnippets)
-	r.GET("/", middleware.OptionalAuth(secret), h.GetSnippets)
-	r.GET("/:id", middleware.OptionalAuth(secret), h.GetSnippetByID)
+	r.GET("", middleware.OptionalAuth(secret, db), h.GetSnippets)
+	r.GET("/", middleware.OptionalAuth(secret, db), h.GetSnippets)
+	r.GET("/:id", middleware.OptionalAuth(secret, db), h.GetSnippetByID)
 
-	r.POST("", middleware.RequireAuth(secret), h.CreateSnippet)
-	r.POST("/", middleware.RequireAuth(secret), h.CreateSnippet)
-	r.POST("/:id/like", middleware.RequireAuth(secret), h.ToggleLikeSnippet)
+	r.POST("", middleware.RequireAuth(secret, db), h.CreateSnippet)
+	r.POST("/", middleware.RequireAuth(secret, db), h.CreateSnippet)
+	r.POST("/:id/like", middleware.RequireAuth(secret, db), h.ToggleLikeSnippet)
 	r.POST("/:id/view", h.IncrementView)
-	r.DELETE("/:id", middleware.RequireAuth(secret), h.DeleteSnippet)
+	r.DELETE("/:id", middleware.RequireAuth(secret, db), h.DeleteSnippet)
 
 	// Comments
-	r.GET("/:id/comments", middleware.OptionalAuth(secret), h.GetComments)
-	r.POST("/:id/comments", middleware.RequireAuth(secret), h.AddComment)
-	r.POST("/:id/comments/:commentId/like", middleware.RequireAuth(secret), h.ToggleLikeComment)
-	r.DELETE("/:id/comments/:commentId", middleware.RequireAuth(secret), h.DeleteComment)
+	r.GET("/:id/comments", middleware.OptionalAuth(secret, db), h.GetComments)
+	r.POST("/:id/comments", middleware.RequireAuth(secret, db), h.AddComment)
+	r.POST("/:id/comments/:commentId/like", middleware.RequireAuth(secret, db), h.ToggleLikeComment)
+	r.DELETE("/:id/comments/:commentId", middleware.RequireAuth(secret, db), h.DeleteComment)
 }
 
 // RegisterRoutes is a method on SnippetHandler for convenience.
@@ -307,9 +308,9 @@ func (h *SnippetHandler) DeleteSnippet(c *gin.Context) {
 		userID = c.GetString("id")
 	}
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	err := h.svc.DeleteSnippet(c.Request.Context(), id, userID, username, isAdmin)
+	err := h.svc.DeleteSnippet(c.Request.Context(), id, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Snippet not found"})
@@ -421,9 +422,9 @@ func (h *SnippetHandler) DeleteComment(c *gin.Context) {
 		userID = c.GetString("id")
 	}
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	remaining, err := h.svc.DeleteComment(c.Request.Context(), id, commentID, userID, username, isAdmin)
+	remaining, err := h.svc.DeleteComment(c.Request.Context(), id, commentID, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Comment not found"})

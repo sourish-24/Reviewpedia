@@ -4,7 +4,8 @@ const CommentSchema = new mongoose.Schema({
   user: {
     id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     name: { type: String, required: true },
-    profilePic: { type: String, default: '' }
+    profilePic: { type: String, default: '' },
+    role: { type: String, default: 'user' }
   },
   text: { type: String, required: true, trim: true },
   parentId: { type: String, default: null },
@@ -40,7 +41,8 @@ const SnippetSchema = new mongoose.Schema({
   user: {
     id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true },
-    profilePic: { type: String, default: '' }
+    profilePic: { type: String, default: '' },
+    role: { type: String, default: 'user' }
   },
   likes: {
     type: [String],

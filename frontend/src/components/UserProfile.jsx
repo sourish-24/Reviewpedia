@@ -1,24 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { User, ShieldCheck, MapPin, X, MessageCircle } from 'lucide-react';
 import { generateMockReviews } from '../utils/mockData';
+import RoleBadge from './RoleBadge';
 
-export default function UserProfile({ username, userProfilePic, onClose, onChatClick }) {
+export default function UserProfile({ username, userProfilePic, userRole: initialRole, onClose, onChatClick }) {
   const [profilePic, setProfilePic] = useState(userProfilePic || null);
+  const [role, setRole] = useState(initialRole || 'user');
   const recentActivity = generateMockReviews(28.7041, 77.1025, 3).map(r => ({ ...r, reviewer: username }));
 
   useEffect(() => {
-    if (!profilePic && username) {
-      const API_URL = import.meta.env.VITE_API_URL || 'https://reviewpedia.onrender.com';
+    if (username && (!profilePic || !initialRole)) {
+      const API_URL = import.meta.env.VITE_API_URL || '';
       fetch(`${API_URL}/api/auth/user/${encodeURIComponent(username)}`)
         .then(res => res.json())
         .then(data => {
-          if (data.success && data.user?.profilePic) {
-            setProfilePic(data.user.profilePic);
+          if (data.success && data.user) {
+            if (!profilePic && data.user.profilePic) setProfilePic(data.user.profilePic);
+            if (data.user.role) setRole(data.user.role);
           }
         })
-        .catch(err => console.error("Failed to fetch user profile pic:", err));
+        .catch(err => console.error("Failed to fetch user profile:", err));
     }
-  }, [username, profilePic]);
+  }, [username, profilePic, initialRole]);
 
   return (
     <div style={{
@@ -41,8 +44,8 @@ export default function UserProfile({ username, userProfilePic, onClose, onChatC
                 </div>
             )}
             <div style={{ textAlign: 'center' }}>
-                <h2 style={{ fontSize: '1.75rem', display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', margin: 0 }}>
-                    {username} <ShieldCheck color="var(--primary)" size={24} />
+                <h2 style={{ fontSize: '1.75rem', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center', margin: 0 }}>
+                    {username} <RoleBadge role={role} size="md" /> <ShieldCheck color="var(--primary)" size={24} />
                 </h2>
                 <p style={{ color: 'var(--on-surface-variant)', fontSize: '1rem', marginTop: '8px', fontFamily: 'var(--font-body)' }}>Verified Local Reviewer</p>
                 <div className="tonal-panel" style={{ display: 'flex', gap: '20px', marginTop: '16px', justifyContent: 'center', fontSize: '0.875rem', padding: '12px 24px', borderRadius: '9999px', fontFamily: 'var(--font-body)' }}>

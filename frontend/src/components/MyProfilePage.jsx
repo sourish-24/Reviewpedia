@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Camera, ArrowLeft, Mail, User as UserIcon, Save, AlertCircle, CheckCircle, Edit2, X, Users, UserX, Crop, KeyRound, CheckCircle2 } from 'lucide-react';
 import AvatarCropModal from './AvatarCropModal';
+import RoleBadge from './RoleBadge';
 import { getJsonAuthHeaders, getAuthHeaders, setAuthToken } from '../utils/apiUtils';
 import { useAuth } from '../context/AuthContext';
 
@@ -308,7 +309,13 @@ export default function MyProfilePage({ user, onBack, onUserUpdate, onDeleteAcco
                       </>
                   )}
               </label>
-              {isEditing && <p style={{ marginTop: '10px', color: '#94a3b8', fontSize: '0.85rem' }}>Click photo to change avatar</p>}
+              {isEditing ? (
+                <p style={{ marginTop: '10px', color: '#94a3b8', fontSize: '0.85rem' }}>Click photo to change avatar</p>
+              ) : (user?.role === 'admin' || user?.role === 'moderator') && (
+                <div style={{ marginTop: '12px' }}>
+                  <RoleBadge role={user.role} theme="dark" size="md" />
+                </div>
+              )}
           </div>
 
           {/* Form */}

@@ -29,7 +29,8 @@ const ReviewSchema = new mongoose.Schema({
   },
   user: {
     id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    name: { type: String }
+    name: { type: String },
+    role: { type: String, default: 'user' }
   },
   source: {
     platform: { type: String },

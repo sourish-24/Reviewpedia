@@ -12,6 +12,7 @@ import ProfileDropdown from './ProfileDropdown';
 import ChatIcon from './ChatIcon';
 import NotificationIcon from './NotificationIcon';
 import LoadingPopup from './LoadingPopup';
+import RoleBadge from './RoleBadge';
 import { useChat } from '../context/ChatContext';
 import { getAuthHeaders } from '../utils/apiUtils';
 import { formatDate } from '../utils/dateUtils';
@@ -517,7 +518,7 @@ export default function SnippetsPage({ currentUser, logout, onOpenAuth, onStartC
   const isAuthorOrAdmin = currentUser && currentSnippet && (
     (currentSnippet.user?.id && (currentSnippet.user.id.toString() === (currentUser.id || currentUser._id)?.toString())) ||
     (currentSnippet.user?.name && currentSnippet.user.name === currentUser.username) ||
-    currentUser.role === 'admin'
+    ['admin', 'moderator'].includes(currentUser.role)
   );
 
   if (loading) {
@@ -738,9 +739,12 @@ export default function SnippetsPage({ currentUser, logout, onOpenAuth, onStartC
                 </div>
               )}
               <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                <span style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.92rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  @{currentSnippet.user?.name}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                  <span style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.92rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    @{currentSnippet.user?.name}
+                  </span>
+                  <RoleBadge role={currentSnippet.user?.role} />
+                </div>
                 <span style={{ color: '#64748b', fontSize: '0.72rem' }}>
                   Reviewer
                 </span>

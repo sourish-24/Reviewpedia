@@ -10,9 +10,15 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"reviewpedia-backend/internal/middleware"
+	"reviewpedia-backend/internal/models"
 	"reviewpedia-backend/internal/services"
 	"reviewpedia-backend/internal/utils"
 )
+
+func isModOrAdmin(c *gin.Context) bool {
+	role := c.GetString("role")
+	return role == models.RoleAdmin || role == models.RoleModerator
+}
 
 // ReviewHandler handles HTTP endpoints for reviews, likes, comments, and media.
 type ReviewHandler struct {
@@ -27,26 +33,27 @@ func NewReviewHandler(svc *services.ReviewService) *ReviewHandler {
 // RegisterReviewRoutes mounts all review endpoints onto the provided Gin router group.
 func RegisterReviewRoutes(r *gin.RouterGroup, svc *services.ReviewService, jwtSecret string) {
 	h := NewReviewHandler(svc)
+	db := svc.UsersCollection().Database()
 
-	r.GET("", middleware.OptionalAuth(jwtSecret), h.GetReviews)
-	r.GET("/", middleware.OptionalAuth(jwtSecret), h.GetReviews)
-	r.GET("/my", middleware.RequireAuth(jwtSecret), h.GetMyReviews)
+	r.GET("", middleware.OptionalAuth(jwtSecret, db), h.GetReviews)
+	r.GET("/", middleware.OptionalAuth(jwtSecret, db), h.GetReviews)
+	r.GET("/my", middleware.RequireAuth(jwtSecret, db), h.GetMyReviews)
 
-	r.POST("/fetch-metadata", middleware.RequireAuth(jwtSecret), h.GetLinkMetadata)
+	r.POST("/fetch-metadata", middleware.RequireAuth(jwtSecret, db), h.GetLinkMetadata)
 
 	r.GET("/:id", h.GetReviewByID)
-	r.POST("", middleware.RequireAuth(jwtSecret), h.CreateReview)
-	r.POST("/", middleware.RequireAuth(jwtSecret), h.CreateReview)
-	r.PUT("/:id", middleware.RequireAuth(jwtSecret), h.UpdateReview)
-	r.DELETE("/:id", middleware.RequireAuth(jwtSecret), h.DeleteReview)
-	r.POST("/:id/like", middleware.RequireAuth(jwtSecret), h.ToggleLikeReview)
-	r.PATCH("/:id/purchase-info", middleware.RequireAuth(jwtSecret), h.UpdatePurchaseInfo)
+	r.POST("", middleware.RequireAuth(jwtSecret, db), h.CreateReview)
+	r.POST("/", middleware.RequireAuth(jwtSecret, db), h.CreateReview)
+	r.PUT("/:id", middleware.RequireAuth(jwtSecret, db), h.UpdateReview)
+	r.DELETE("/:id", middleware.RequireAuth(jwtSecret, db), h.DeleteReview)
+	r.POST("/:id/like", middleware.RequireAuth(jwtSecret, db), h.ToggleLikeReview)
+	r.PATCH("/:id/purchase-info", middleware.RequireAuth(jwtSecret, db), h.UpdatePurchaseInfo)
 
 	// Comments
 	r.GET("/:id/comments", h.GetComments)
-	r.POST("/:id/comments", middleware.RequireAuth(jwtSecret), h.AddComment)
-	r.POST("/:id/comments/:commentId/like", middleware.RequireAuth(jwtSecret), h.ToggleLikeComment)
-	r.DELETE("/:id/comments/:commentId", middleware.RequireAuth(jwtSecret), h.DeleteComment)
+	r.POST("/:id/comments", middleware.RequireAuth(jwtSecret, db), h.AddComment)
+	r.POST("/:id/comments/:commentId/like", middleware.RequireAuth(jwtSecret, db), h.ToggleLikeComment)
+	r.DELETE("/:id/comments/:commentId", middleware.RequireAuth(jwtSecret, db), h.DeleteComment)
 }
 
 // RegisterRoutes is an alias method on ReviewHandler for convenience.
@@ -209,9 +216,9 @@ func (h *ReviewHandler) UpdateReview(c *gin.Context) {
 
 	userID := c.GetString("userId")
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	rev, err := h.svc.UpdateReview(c.Request.Context(), id, input, uploadedFiles, userID, username, isAdmin)
+	rev, err := h.svc.UpdateReview(c.Request.Context(), id, input, uploadedFiles, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Review not found"})
@@ -237,9 +244,9 @@ func (h *ReviewHandler) DeleteReview(c *gin.Context) {
 	id := c.Param("id")
 	userID := c.GetString("userId")
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	err := h.svc.DeleteReview(c.Request.Context(), id, userID, username, isAdmin)
+	err := h.svc.DeleteReview(c.Request.Context(), id, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Review not found"})
@@ -291,9 +298,9 @@ func (h *ReviewHandler) UpdatePurchaseInfo(c *gin.Context) {
 
 	userID := c.GetString("userId")
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	rev, err := h.svc.UpdatePurchaseInfo(c.Request.Context(), id, input, userID, username, isAdmin)
+	rev, err := h.svc.UpdatePurchaseInfo(c.Request.Context(), id, input, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Review not found"})
@@ -410,9 +417,9 @@ func (h *ReviewHandler) DeleteComment(c *gin.Context) {
 	commentID := c.Param("commentId")
 	userID := c.GetString("userId")
 	username := c.GetString("username")
-	isAdmin := c.GetString("role") == "admin"
+	canModerate := isModOrAdmin(c)
 
-	err := h.svc.DeleteComment(c.Request.Context(), reviewID, commentID, userID, username, isAdmin)
+	err := h.svc.DeleteComment(c.Request.Context(), reviewID, commentID, userID, username, canModerate)
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Comment not found"})

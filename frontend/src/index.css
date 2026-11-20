@@ -548,3 +548,168 @@ h1, h2, h3, h4, h5, h6 {
     font-size: 1.12rem;
   }
 }
+
+/* ==========================================================================
+   Native Modal Dialog & Admin Responsive Table
+   ========================================================================== */
+
+dialog.rp-modal-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(440px, calc(100vw - 32px));
+  width: 100%;
+  color: #ffffff;
+}
+
+dialog.rp-modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.rp-modal-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.admin-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(620px, 70vh);
+  container-type: inline-size;
+  background-color: #ffffff;
+  border: 1px solid #e5e0da;
+  border-radius: 16px;
+}
+
+.admin-users-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-family: var(--font-body);
+  --label-user: "User";
+  --label-email: "Email";
+  --label-role: "Role";
+  --label-joined: "Joined";
+  --label-actions: "Actions";
+}
+
+.admin-users-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background-color: #faf8f5;
+}
+
+.admin-users-table thead th {
+  padding: 14px 18px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  border-bottom: 1px solid #e5e0da;
+  white-space: nowrap;
+  background-color: #faf8f5;
+}
+
+.admin-users-table tbody th,
+.admin-users-table tbody td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #f1ece6;
+  vertical-align: middle;
+  font-size: 0.9rem;
+  color: #1e293b;
+  font-weight: 500;
+}
+
+.admin-users-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background-color: #ffffff;
+  font-weight: 600;
+}
+
+.admin-users-table tbody tr:last-child th,
+.admin-users-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-users-table tbody tr:hover td,
+.admin-users-table tbody tr:hover th {
+  background-color: #fcfaf7;
+}
+
+@container (width < 680px) {
+  .admin-users-table,
+  .admin-users-table thead,
+  .admin-users-table tbody,
+  .admin-users-table tr,
+  .admin-users-table th,
+  .admin-users-table td {
+    display: block;
+  }
+
+  .admin-users-table thead {
+    display: none;
+  }
+
+  .admin-users-table tbody tr {
+    margin: 12px;
+    border: 1px solid #e5e0da;
+    border-radius: 14px;
+    overflow: hidden;
+    background-color: #ffffff;
+  }
+
+  .admin-users-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background-color: #faf8f5;
+    border-bottom: 1px solid #e5e0da;
+    padding: 12px 14px;
+  }
+
+  .admin-users-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    font-size: 0.86rem;
+  }
+
+  .admin-users-table tbody td:nth-child(2)::before {
+    content: var(--label-email) ": ";
+    font-weight: 600;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+
+  .admin-users-table tbody td:nth-child(3)::before {
+    content: var(--label-role) ": ";
+    font-weight: 600;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+
+  .admin-users-table tbody td:nth-child(4)::before {
+    content: var(--label-joined) ": ";
+    font-weight: 600;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+
+  .admin-users-table tbody td:nth-child(5)::before {
+    content: var(--label-actions) ": ";
+    font-weight: 600;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+}

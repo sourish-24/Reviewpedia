@@ -16,7 +16,8 @@ const CommentSchema = new mongoose.Schema({
   user: {
     id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     name: { type: String, required: true },
-    profilePic: { type: String }
+    profilePic: { type: String },
+    role: { type: String, default: 'user' }
   },
   text: {
     type: String,

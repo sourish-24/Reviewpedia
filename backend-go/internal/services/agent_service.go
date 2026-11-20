@@ -65,6 +65,11 @@ func NewAgentServiceWithURL(db *mongo.Database, cfg *config.Config, emailSvc Ema
 	}
 }
 
+// DB returns the MongoDB database instance used by the AgentService.
+func (s *AgentService) DB() *mongo.Database {
+	return s.db
+}
+
 // Gemini REST API internal structs
 type geminiPart struct {
 	Text string `json:"text,omitempty"`

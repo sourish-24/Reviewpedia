@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	RoleUser  = "user"
-	RoleAdmin = "admin"
-	RoleB2B   = "b2b"
+	RoleUser      = "user"
+	RoleModerator = "moderator"
+	RoleAdmin     = "admin"
+	RoleB2B       = "b2b"
 )
 
 // User represents a registered Reviewpedia user account in the MongoDB `users` collection.
@@ -20,6 +21,9 @@ type User struct {
 	Email           string        `bson:"email" json:"email"`
 	Password        string        `bson:"password" json:"-"`
 	Role            string        `bson:"role" json:"role"`
+	IsBanned        bool          `bson:"isBanned,omitempty" json:"isBanned"`
+	BanReason       string        `bson:"banReason,omitempty" json:"banReason,omitempty"`
+	BannedAt        *time.Time    `bson:"bannedAt,omitempty" json:"bannedAt,omitempty"`
 	ProfilePic      string        `bson:"profilePic" json:"profilePic"`
 	TotalMediaBytes int64         `bson:"totalMediaBytes" json:"totalMediaBytes"`
 	CreatedAt       time.Time     `bson:"createdAt" json:"createdAt"`
@@ -29,15 +33,18 @@ type User struct {
 // MarshalJSON provides both "id" and "_id" in JSON to ensure compatibility with all clients.
 func (u User) MarshalJSON() ([]byte, error) {
 	type userShadow struct {
-		ID              string    `json:"id"`
-		IDHex           string    `json:"_id"`
-		Username        string    `json:"username"`
-		Email           string    `json:"email"`
-		Role            string    `json:"role"`
-		ProfilePic      string    `json:"profilePic"`
-		TotalMediaBytes int64     `json:"totalMediaBytes"`
-		CreatedAt       time.Time `json:"createdAt"`
-		UpdatedAt       time.Time `json:"updatedAt"`
+		ID              string     `json:"id"`
+		IDHex           string     `json:"_id"`
+		Username        string     `json:"username"`
+		Email           string     `json:"email"`
+		Role            string     `json:"role"`
+		IsBanned        bool       `json:"isBanned"`
+		BanReason       string     `json:"banReason,omitempty"`
+		BannedAt        *time.Time `json:"bannedAt,omitempty"`
+		ProfilePic      string     `json:"profilePic"`
+		TotalMediaBytes int64      `json:"totalMediaBytes"`
+		CreatedAt       time.Time  `json:"createdAt"`
+		UpdatedAt       time.Time  `json:"updatedAt"`
 	}
 	hex := u.ID.Hex()
 	return json.Marshal(userShadow{
@@ -46,6 +53,9 @@ func (u User) MarshalJSON() ([]byte, error) {
 		Username:        u.Username,
 		Email:           u.Email,
 		Role:            u.Role,
+		IsBanned:        u.IsBanned,
+		BanReason:       u.BanReason,
+		BannedAt:        u.BannedAt,
 		ProfilePic:      u.ProfilePic,
 		TotalMediaBytes: u.TotalMediaBytes,
 		CreatedAt:       u.CreatedAt,
@@ -61,6 +71,9 @@ func (u *User) UnmarshalJSON(data []byte) error {
 		Username        string      `json:"username"`
 		Email           string      `json:"email"`
 		Role            string      `json:"role"`
+		IsBanned        bool        `json:"isBanned"`
+		BanReason       string      `json:"banReason"`
+		BannedAt        *time.Time  `json:"bannedAt"`
 		ProfilePic      string      `json:"profilePic"`
 		TotalMediaBytes int64       `json:"totalMediaBytes"`
 		CreatedAt       time.Time   `json:"createdAt"`
@@ -73,6 +86,9 @@ func (u *User) UnmarshalJSON(data []byte) error {
 	u.Username = s.Username
 	u.Email = s.Email
 	u.Role = s.Role
+	u.IsBanned = s.IsBanned
+	u.BanReason = s.BanReason
+	u.BannedAt = s.BannedAt
 	u.ProfilePic = s.ProfilePic
 	u.TotalMediaBytes = s.TotalMediaBytes
 	u.CreatedAt = s.CreatedAt

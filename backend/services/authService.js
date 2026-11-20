@@ -1,5 +1,7 @@
 import User from '../models/User.js';
 import Review from '../models/Review.js';
+import Comment from '../models/Comment.js';
+import Snippet from '../models/Snippet.js';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import jwt from 'jsonwebtoken';
@@ -47,6 +49,15 @@ export const loginUser = async (email, password) => {
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
         throw new Error('Invalid credentials');
+    }
+
+    if (user.isBanned) {
+        const msg = user.banReason
+            ? `Your account has been banned. Reason: ${user.banReason}`
+            : 'Your account has been banned.';
+        const banErr = new Error(msg);
+        banErr.banned = true;
+        throw banErr;
     }
 
     const payload = {
@@ -121,6 +132,33 @@ export const updateProfile = async (userId, data) => {
     };
 };
 
+export const deleteUserCascade = async (userId) => {
+    const user = await User.findById(userId);
+    if (!user) {
+        throw new Error('User not found');
+    }
+
+    const userFilter = { $or: [{ 'user.id': user._id.toString() }, { 'user.id': user._id }] };
+
+    await Review.deleteMany(userFilter);
+    await Comment.deleteMany(userFilter);
+    await Snippet.deleteMany(userFilter);
+    await Snippet.updateMany({}, { $pull: { comments: { 'user.id': { $in: [user._id.toString(), user._id] } } } });
+
+    const userConvos = await Conversation.find({ participants: userId });
+    const userConvoIds = userConvos.map(c => c._id);
+    if (userConvoIds.length > 0) {
+        await Message.deleteMany({
+            $or: [{ conversationId: { $in: userConvoIds } }, { sender: userId }]
+        });
+        await Conversation.deleteMany({ participants: userId });
+    }
+
+    await User.findByIdAndDelete(userId);
+
+    return { success: true, username: user.username, message: 'Account deleted successfully' };
+};
+
 export const deleteAccount = async (userId, confirmEmail) => {
     const user = await User.findById(userId);
     if (!user) {
@@ -131,25 +169,7 @@ export const deleteAccount = async (userId, confirmEmail) => {
         throw new Error('Email address does not match');
     }
 
-    // Delete user's reviews
-    await Review.deleteMany({
-        $or: [{ 'user.id': user._id.toString() }, { 'user.id': user._id }]
-    });
-
-    // Delete conversations and messages associated with this user
-    const userConvos = await Conversation.find({ participants: userId });
-    const userConvoIds = userConvos.map(c => c._id);
-    if (userConvoIds.length > 0) {
-        await Message.deleteMany({
-            $or: [{ conversationId: { $in: userConvoIds } }, { sender: userId }]
-        });
-        await Conversation.deleteMany({ participants: userId });
-    }
-
-    // Delete user document
-    await User.findByIdAndDelete(userId);
-
-    return { success: true, message: 'Account deleted successfully' };
+    return deleteUserCascade(userId);
 };
 
 export const resetUserPassword = async (email, newPassword) => {
@@ -157,6 +177,9 @@ export const resetUserPassword = async (email, newPassword) => {
     const user = await User.findOne({ email: cleanEmail });
     if (!user) {
         throw new Error('No account found with this email address');
+    }
+    if (user.isBanned) {
+        throw new Error('Your account has been banned.');
     }
 
     if (!newPassword || newPassword.length < 6) {

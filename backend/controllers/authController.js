@@ -164,6 +164,9 @@ export const login = async (req, res) => {
 
         res.status(200).json({ success: true, token, user });
     } catch (error) {
+        if (error.banned || (error.message && error.message.toLowerCase().includes('banned'))) {
+            return res.status(403).json({ success: false, banned: true, error: error.message });
+        }
         res.status(401).json({ success: false, error: error.message });
     }
 };
@@ -179,12 +182,31 @@ export const logout = (req, res) => {
 
 export const getMe = async (req, res) => {
     try {
+        if (req.bannedInfo?.banned) {
+            res.clearCookie('token', {
+                httpOnly: true,
+                secure: isProduction,
+                sameSite: isProduction ? 'none' : 'lax'
+            });
+            const msg = req.bannedInfo.reason
+                ? `Your account has been banned. Reason: ${req.bannedInfo.reason}`
+                : 'Your account has been banned.';
+            return res.status(200).json({ success: false, user: null, banned: true, error: msg });
+        }
         if (!req.user) {
             return res.status(200).json({ success: false, user: null });
         }
         const user = await User.findById(req.user.id).select('-password');
         if (!user) {
             return res.status(200).json({ success: false, user: null });
+        }
+        if (user.isBanned) {
+            res.clearCookie('token', {
+                httpOnly: true,
+                secure: isProduction,
+                sameSite: isProduction ? 'none' : 'lax'
+            });
+            return res.status(200).json({ success: false, user: null, banned: true, error: 'Your account has been banned.' });
         }
         res.status(200).json({ success: true, user });
     } catch (error) {
@@ -245,7 +267,7 @@ export const updateProfile = async (req, res) => {
 
 export const getUserByUsername = async (req, res) => {
     try {
-        const user = await User.findOne({ username: req.params.username }).select('username profilePic email createdAt');
+        const user = await User.findOne({ username: req.params.username }).select('username profilePic email role createdAt');
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }

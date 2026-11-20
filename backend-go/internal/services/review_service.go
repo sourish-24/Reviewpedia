@@ -216,20 +216,25 @@ func (s *ReviewService) GetReviewByID(ctx context.Context, id string) (*models.R
 		return nil, err
 	}
 
-	// Resolve author profilePic and count comments concurrently
+	// Resolve author profilePic, role (for real Reviewpedia users), and count comments concurrently
 	var wg sync.WaitGroup
 	var profilePic string
+	var authorRole string
 	var count int64
 
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		projOpts := options.FindOne().SetProjection(bson.M{"profilePic": 1})
+		if rev.Source.IsScraped {
+			return
+		}
+		projOpts := options.FindOne().SetProjection(bson.M{"profilePic": 1, "role": 1})
 		if rev.User.ID != "" {
 			if userOID, err := bson.ObjectIDFromHex(rev.User.ID); err == nil {
 				var u models.User
 				if err := s.usersColl.FindOne(ctx, bson.M{"_id": userOID}, projOpts).Decode(&u); err == nil {
 					profilePic = u.ProfilePic
+					authorRole = u.Role
 					return
 				}
 			}
@@ -238,6 +243,7 @@ func (s *ReviewService) GetReviewByID(ctx context.Context, id string) (*models.R
 			var u models.User
 			if err := s.usersColl.FindOne(ctx, bson.M{"username": rev.User.Name}, projOpts).Decode(&u); err == nil {
 				profilePic = u.ProfilePic
+				authorRole = u.Role
 			}
 		}
 	}()
@@ -248,8 +254,15 @@ func (s *ReviewService) GetReviewByID(ctx context.Context, id string) (*models.R
 	}()
 
 	wg.Wait()
-	if profilePic != "" {
-		rev.User.ProfilePic = profilePic
+	if !rev.Source.IsScraped {
+		if profilePic != "" {
+			rev.User.ProfilePic = profilePic
+		}
+		if authorRole != "" {
+			rev.User.Role = authorRole
+		}
+	} else {
+		rev.User.Role = ""
 	}
 	rev.CommentsCount = int(count)
 	if rev.Likes == nil {
@@ -321,8 +334,12 @@ func (s *ReviewService) CreateReview(ctx context.Context, input CreateReviewInpu
 	}
 
 	authorPic := ""
+	authorRole := models.RoleUser
 	if foundUser {
 		authorPic = userDoc.ProfilePic
+		if userDoc.Role != "" {
+			authorRole = userDoc.Role
+		}
 	}
 
 	trustScore := input.Analytics.TrustScore
@@ -374,6 +391,7 @@ func (s *ReviewService) CreateReview(ctx context.Context, input CreateReviewInpu
 			ID:         authorID,
 			Name:       authorName,
 			ProfilePic: authorPic,
+			Role:       authorRole,
 		},
 		Source: models.ReviewSource{
 			Platform:  platform,
@@ -460,10 +478,22 @@ func (s *ReviewService) UpdateReview(ctx context.Context, id string, input Updat
 
 	diff := totalNewSize - removedOldSize
 
-	// Check user quota on positive diff
+	// Check review owner's quota on positive diff (prioritize review author over acting moderator)
 	var userDoc models.User
 	var foundUser bool
-	if userID != "" {
+	if rev.User.ID != "" {
+		if uOID, err := bson.ObjectIDFromHex(rev.User.ID); err == nil {
+			if err := s.usersColl.FindOne(ctx, bson.M{"_id": uOID}).Decode(&userDoc); err == nil {
+				foundUser = true
+			}
+		}
+	}
+	if !foundUser && rev.User.Name != "" && !rev.Source.IsScraped {
+		if err := s.usersColl.FindOne(ctx, bson.M{"username": rev.User.Name}).Decode(&userDoc); err == nil {
+			foundUser = true
+		}
+	}
+	if !foundUser && userID != "" {
 		if uOID, err := bson.ObjectIDFromHex(userID); err == nil {
 			if err := s.usersColl.FindOne(ctx, bson.M{"_id": uOID}).Decode(&userDoc); err == nil {
 				foundUser = true
@@ -609,15 +639,24 @@ func (s *ReviewService) DeleteReview(ctx context.Context, id string, userID, use
 		go s.mediaSvc.DeleteMediaParallel(context.Background(), rev.ReviewContent.Media)
 	}
 
-	// Decrement user's storage
+	// Decrement review owner's storage (not moderator's)
 	if bytesToSubtract > 0 {
 		var userFilter bson.M
-		if uOID, err := bson.ObjectIDFromHex(userID); err == nil {
-			userFilter = bson.M{"_id": uOID}
-		} else if username != "" {
-			userFilter = bson.M{"username": username}
-		} else if rev.User.Name != "" {
+		if rev.User.ID != "" {
+			if uOID, err := bson.ObjectIDFromHex(rev.User.ID); err == nil {
+				userFilter = bson.M{"_id": uOID}
+			}
+		}
+		if userFilter == nil && rev.User.Name != "" && !rev.Source.IsScraped {
 			userFilter = bson.M{"username": rev.User.Name}
+		}
+		if userFilter == nil && userID != "" {
+			if uOID, err := bson.ObjectIDFromHex(userID); err == nil {
+				userFilter = bson.M{"_id": uOID}
+			}
+		}
+		if userFilter == nil && username != "" {
+			userFilter = bson.M{"username": username}
 		}
 
 		if userFilter != nil {
@@ -767,7 +806,7 @@ func (s *ReviewService) GetComments(ctx context.Context, reviewID string) ([]mod
 		}
 	}
 
-	userMap := make(map[string]string)
+	userMap := make(map[string]models.User)
 	if len(userIDs) > 0 || len(usernames) > 0 {
 		var userFilter bson.M
 		if len(userIDs) > 0 && len(usernames) > 0 {
@@ -781,26 +820,38 @@ func (s *ReviewService) GetComments(ctx context.Context, reviewID string) ([]mod
 			userFilter = bson.M{"username": bson.M{"$in": usernames}}
 		}
 
-		userCursor, err := s.usersColl.Find(ctx, userFilter)
+		projOpts := options.Find().SetProjection(bson.M{"username": 1, "profilePic": 1, "role": 1})
+		userCursor, err := s.usersColl.Find(ctx, userFilter, projOpts)
 		if err == nil {
 			defer userCursor.Close(ctx)
 			var users []models.User
 			if err := userCursor.All(ctx, &users); err == nil {
 				for _, u := range users {
-					if u.ProfilePic != "" {
-						userMap[u.ID.Hex()] = u.ProfilePic
-						userMap[u.Username] = u.ProfilePic
-					}
+					userMap[u.ID.Hex()] = u
+					userMap[u.Username] = u
 				}
 			}
 		}
 	}
 
 	for i := range comments {
-		if pic, ok := userMap[comments[i].User.ID]; ok && pic != "" {
-			comments[i].User.ProfilePic = pic
-		} else if pic, ok := userMap[comments[i].User.Name]; ok && pic != "" {
-			comments[i].User.ProfilePic = pic
+		if u, ok := userMap[comments[i].User.ID]; ok {
+			if u.ProfilePic != "" {
+				comments[i].User.ProfilePic = u.ProfilePic
+			}
+			if u.Role != "" {
+				comments[i].User.Role = u.Role
+			}
+		} else if u, ok := userMap[comments[i].User.Name]; ok {
+			if u.ProfilePic != "" {
+				comments[i].User.ProfilePic = u.ProfilePic
+			}
+			if u.Role != "" {
+				comments[i].User.Role = u.Role
+			}
+		}
+		if comments[i].User.Role == "" {
+			comments[i].User.Role = models.RoleUser
 		}
 		if comments[i].Likes == nil {
 			comments[i].Likes = []string{}
@@ -846,6 +897,14 @@ func (s *ReviewService) AddComment(ctx context.Context, reviewID string, input A
 		parentOID = &pOID
 	}
 
+	authorRole := models.RoleUser
+	if uOID, err := bson.ObjectIDFromHex(userID); err == nil {
+		var u models.User
+		if err := s.usersColl.FindOne(ctx, bson.M{"_id": uOID}, options.FindOne().SetProjection(bson.M{"role": 1})).Decode(&u); err == nil && u.Role != "" {
+			authorRole = u.Role
+		}
+	}
+
 	now := time.Now().UTC()
 	comment := models.Comment{
 		ID:       bson.NewObjectID(),
@@ -855,6 +914,7 @@ func (s *ReviewService) AddComment(ctx context.Context, reviewID string, input A
 			ID:         userID,
 			Name:       username,
 			ProfilePic: profilePic,
+			Role:       authorRole,
 		},
 		Text:      text,
 		Likes:     []string{},
@@ -984,7 +1044,7 @@ func (s *ReviewService) DeleteComment(ctx context.Context, reviewID, commentID s
 	return err
 }
 
-// Helper: populate author pics and comment counts
+// Helper: populate author pics, roles (only for real Reviewpedia reviews), and comment counts
 func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, reviews []models.Review) {
 	if len(reviews) == 0 {
 		return
@@ -996,6 +1056,9 @@ func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, revie
 
 	for _, r := range reviews {
 		reviewOIDs = append(reviewOIDs, r.ID)
+		if r.Source.IsScraped {
+			continue
+		}
 		if r.User.ID != "" {
 			if uOID, err := bson.ObjectIDFromHex(r.User.ID); err == nil {
 				userOIDs = append(userOIDs, uOID)
@@ -1006,7 +1069,7 @@ func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, revie
 		}
 	}
 
-	userMap := make(map[string]string)
+	userMap := make(map[string]models.User)
 	countMap := make(map[string]int)
 
 	var wg sync.WaitGroup
@@ -1026,17 +1089,15 @@ func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, revie
 				userFilter = bson.M{"username": bson.M{"$in": usernames}}
 			}
 
-			findOpts := options.Find().SetProjection(bson.M{"username": 1, "profilePic": 1})
+			findOpts := options.Find().SetProjection(bson.M{"username": 1, "profilePic": 1, "role": 1})
 			cursor, err := s.usersColl.Find(ctx, userFilter, findOpts)
 			if err == nil {
 				defer cursor.Close(ctx)
 				var users []models.User
 				if err := cursor.All(ctx, &users); err == nil {
 					for _, u := range users {
-						if u.ProfilePic != "" {
-							userMap[u.ID.Hex()] = u.ProfilePic
-							userMap[u.Username] = u.ProfilePic
-						}
+						userMap[u.ID.Hex()] = u
+						userMap[u.Username] = u
 					}
 				}
 			}
@@ -1079,10 +1140,24 @@ func (s *ReviewService) populateAuthorPicsAndComments(ctx context.Context, revie
 		if reviews[i].Likes == nil {
 			reviews[i].Likes = []string{}
 		}
-		if pic, ok := userMap[reviews[i].User.ID]; ok && pic != "" {
-			reviews[i].User.ProfilePic = pic
-		} else if pic, ok := userMap[reviews[i].User.Name]; ok && pic != "" {
-			reviews[i].User.ProfilePic = pic
+		if reviews[i].Source.IsScraped {
+			reviews[i].User.Role = ""
+			continue
+		}
+		if u, ok := userMap[reviews[i].User.ID]; ok {
+			if u.ProfilePic != "" {
+				reviews[i].User.ProfilePic = u.ProfilePic
+			}
+			if u.Role != "" {
+				reviews[i].User.Role = u.Role
+			}
+		} else if u, ok := userMap[reviews[i].User.Name]; ok {
+			if u.ProfilePic != "" {
+				reviews[i].User.ProfilePic = u.ProfilePic
+			}
+			if u.Role != "" {
+				reviews[i].User.Role = u.Role
+			}
 		}
 	}
 }

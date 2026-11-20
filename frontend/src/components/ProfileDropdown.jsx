@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Shield } from 'lucide-react';
+import RoleBadge from './RoleBadge';
 
 export default function ProfileDropdown({ user, logout }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -86,8 +88,11 @@ export default function ProfileDropdown({ user, logout }) {
         }}>
           {/* Top Segment: Username and Email (Always White) */}
           <div style={{ padding: '2px 12px 6px 12px', cursor: 'default' }}>
-            <div style={{ color: '#ffffff', fontWeight: 600, fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {user.username}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ color: '#ffffff', fontWeight: 600, fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {user.username}
+              </div>
+              <RoleBadge role={user.role} theme="dark" />
             </div>
             {user.email && (
               <div style={{ color: '#ffffff', fontSize: '0.78rem', opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
@@ -115,6 +120,18 @@ export default function ProfileDropdown({ user, logout }) {
           >
             <span>Chats</span>
           </div>
+
+          {user.role === 'admin' && (
+            <div 
+              onClick={() => { setIsOpen(false); navigate('/admin'); }} 
+              style={{ padding: '0 12px', cursor: 'pointer', height: '36px', display: 'flex', alignItems: 'center', gap: '8px', boxSizing: 'border-box', color: '#fbbf24', fontSize: '0.9rem', fontWeight: 600, background: 'transparent', borderRadius: '8px', transition: 'color 0.2s ease' }}
+              onMouseOver={(e) => e.currentTarget.style.color = '#fcd34d'}
+              onMouseOut={(e) => e.currentTarget.style.color = '#fbbf24'}
+            >
+              <Shield size={15} />
+              <span>Admin Panel</span>
+            </div>
+          )}
 
           <hr style={{ border: 'none', borderTop: '1px solid rgba(255, 255, 255, 0.08)', margin: '4px 0', padding: 0 }} />
 

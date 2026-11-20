@@ -7,6 +7,14 @@ import { fetchUrlMetadata } from '../utils/metadataFetcher.js';
 
 const MAX_MEDIA_LIMIT = 128 * 1024 * 1024; // 128 MB
 
+const isModOrAdmin = (user) => ['admin', 'moderator'].includes(user?.role);
+
+const findContentOwner = async (userRef, fallbackUserId) => {
+    if (userRef?.id) return User.findById(userRef.id);
+    if (userRef?.name) return User.findOne({ username: userRef.name });
+    return fallbackUserId ? User.findById(fallbackUserId) : null;
+};
+
 export const getReviews = async (req, res, next) => {
     try {
         const search = req.query.search;
@@ -23,9 +31,10 @@ export const getReviews = async (req, res, next) => {
         }
         const reviews = await Review.find(filter).sort({ _id: -1 }).limit(500);
 
+        const realReviews = reviews.filter(r => !r.source?.isScraped);
         const reviewIds = reviews.map(r => r._id);
-        const userIds = reviews.map(r => r.user?.id).filter(Boolean);
-        const userNames = reviews.map(r => r.user?.name).filter(Boolean);
+        const userIds = realReviews.map(r => r.user?.id).filter(Boolean);
+        const userNames = realReviews.map(r => r.user?.name).filter(Boolean);
 
         const [users, commentCounts] = await Promise.all([
             User.find({
@@ -33,7 +42,7 @@ export const getReviews = async (req, res, next) => {
                     { _id: { $in: userIds } },
                     { username: { $in: userNames } }
                 ]
-            }, 'username profilePic').lean(),
+            }, 'username profilePic role').lean(),
             Comment.aggregate([
                 { $match: { reviewId: { $in: reviewIds } } },
                 { $group: { _id: '$reviewId', count: { $sum: 1 } } }
@@ -42,8 +51,8 @@ export const getReviews = async (req, res, next) => {
 
         const userMap = {};
         users.forEach(u => {
-            if (u._id) userMap[u._id.toString()] = u.profilePic || '';
-            if (u.username) userMap[u.username] = u.profilePic || '';
+            if (u._id) userMap[u._id.toString()] = u;
+            if (u.username) userMap[u.username] = u;
         });
 
         const countMap = {};
@@ -56,11 +65,16 @@ export const getReviews = async (req, res, next) => {
             obj.id = obj._id.toString();
             obj.likes = obj.likes || [];
             obj.commentsCount = countMap[obj.id] || 0;
-            const pic = (obj.user?.id && userMap[obj.user.id.toString()]) || (obj.user?.name && userMap[obj.user.name]) || '';
-            obj.user = {
-                ...obj.user,
-                profilePic: pic
-            };
+            if (obj.source?.isScraped) {
+                obj.user = { ...obj.user, role: undefined };
+            } else {
+                const userInfo = (obj.user?.id && userMap[obj.user.id.toString()]) || (obj.user?.name && userMap[obj.user.name]) || null;
+                obj.user = {
+                    ...obj.user,
+                    profilePic: userInfo?.profilePic || '',
+                    role: userInfo?.role || obj.user?.role || 'user'
+                };
+            }
             return obj;
         });
         res.json(normalized);
@@ -102,7 +116,8 @@ export const createReview = async (req, res, next) => {
            review: { ...bodyData.review, media: mediaArray },
            user: {
                id: userDoc?._id || req.user?.id,
-               name: req.user?.username || bodyData.user?.name || 'LocalUser' + Math.floor(Math.random() * 999)
+               name: req.user?.username || bodyData.user?.name || 'LocalUser' + Math.floor(Math.random() * 999),
+               role: userDoc?.role || req.user?.role || 'user'
            },
            source: {
                platform: bodyData.source?.platform || 'Reviewpedia',
@@ -142,7 +157,7 @@ export const deleteReview = async (req, res, next) => {
         // Authorize delete
         const isDeleteOwner = (review.user?.id && req.user?.id && review.user.id.toString() === req.user.id.toString()) ||
                               (review.user?.name === req.user?.username) ||
-                              (req.user?.role === 'admin');
+                              isModOrAdmin(req.user);
         if (!isDeleteOwner) {
             return res.status(403).json({ error: 'You are not authorized to delete this review' });
         }
@@ -165,10 +180,10 @@ export const deleteReview = async (req, res, next) => {
         }
 
         if (bytesToSubtract > 0) {
-            const userDoc = await User.findOne({ $or: [{ _id: req.user?.id }, { username: review.user?.name }] });
-            if (userDoc) {
-                const newTotal = Math.max(0, (userDoc.totalMediaBytes || 0) - bytesToSubtract);
-                await User.findByIdAndUpdate(userDoc._id, { totalMediaBytes: newTotal });
+            const ownerDoc = await findContentOwner(review.user, req.user?.id);
+            if (ownerDoc) {
+                const newTotal = Math.max(0, (ownerDoc.totalMediaBytes || 0) - bytesToSubtract);
+                await User.findByIdAndUpdate(ownerDoc._id, { totalMediaBytes: newTotal });
             }
         }
 
@@ -189,7 +204,7 @@ export const updateReview = async (req, res, next) => {
         // Authorize edit
         const isEditOwner = (review.user?.id && req.user?.id && review.user.id.toString() === req.user.id.toString()) ||
                             (review.user?.name === req.user?.username) ||
-                            (req.user?.role === 'admin');
+                            isModOrAdmin(req.user);
         if (!isEditOwner) {
             return res.status(403).json({ error: 'You are not authorized to edit this review' });
         }
@@ -227,8 +242,7 @@ export const updateReview = async (req, res, next) => {
         }
 
         const diff = totalNewSize - removedOldSize;
-        const username = req.user?.username || review.user?.name;
-        const userDoc = req.user?.id ? await User.findById(req.user.id) : (username ? await User.findOne({ username }) : null);
+        const userDoc = await findContentOwner(review.user, req.user?.id);
 
         if (userDoc && diff > 0) {
             if ((userDoc.totalMediaBytes || 0) + diff > MAX_MEDIA_LIMIT) {
@@ -350,12 +364,15 @@ export const getReviewById = async (req, res, next) => {
         }
 
         let profilePic = '';
+        let role = review.user?.role || 'user';
         if (review.user?.id) {
-            const u = await User.findById(review.user.id, 'profilePic').lean();
+            const u = await User.findById(review.user.id, 'profilePic role').lean();
             if (u?.profilePic) profilePic = u.profilePic;
+            if (u?.role) role = u.role;
         } else if (review.user?.name) {
-            const u = await User.findOne({ username: review.user.name }, 'profilePic').lean();
+            const u = await User.findOne({ username: review.user.name }, 'profilePic role').lean();
             if (u?.profilePic) profilePic = u.profilePic;
+            if (u?.role) role = u.role;
         }
 
         const commentsCount = await Comment.countDocuments({ reviewId: review._id });
@@ -366,7 +383,8 @@ export const getReviewById = async (req, res, next) => {
         obj.commentsCount = commentsCount;
         obj.user = {
             ...obj.user,
-            profilePic: profilePic || obj.user?.profilePic || ''
+            profilePic: profilePic || obj.user?.profilePic || '',
+            role
         };
 
         res.json(obj);
@@ -388,25 +406,29 @@ export const getComments = async (req, res, next) => {
                 { _id: { $in: userIds } },
                 { username: { $in: userNames } }
             ]
-        }, 'username profilePic').lean();
+        }, 'username profilePic role').lean();
 
         const userMap = {};
         users.forEach(u => {
-            if (u._id) userMap[u._id.toString()] = u.profilePic || '';
-            if (u.username) userMap[u.username] = u.profilePic || '';
+            if (u._id) userMap[u._id.toString()] = u;
+            if (u.username) userMap[u.username] = u;
         });
 
-        const normalized = comments.map(c => ({
-            ...c,
-            id: c._id.toString(),
-            reviewId: c.reviewId.toString(),
-            parentId: c.parentId ? c.parentId.toString() : null,
-            likes: c.likes || [],
-            user: {
-                ...c.user,
-                profilePic: (c.user?.id && userMap[c.user.id.toString()]) || (c.user?.name && userMap[c.user.name]) || c.user?.profilePic || ''
-            }
-        }));
+        const normalized = comments.map(c => {
+            const userInfo = (c.user?.id && userMap[c.user.id.toString()]) || (c.user?.name && userMap[c.user.name]) || null;
+            return {
+                ...c,
+                id: c._id.toString(),
+                reviewId: c.reviewId.toString(),
+                parentId: c.parentId ? c.parentId.toString() : null,
+                likes: c.likes || [],
+                user: {
+                    ...c.user,
+                    profilePic: userInfo?.profilePic || c.user?.profilePic || '',
+                    role: userInfo?.role || c.user?.role || 'user'
+                }
+            };
+        });
 
         res.json(normalized);
     } catch (err) {
@@ -443,7 +465,8 @@ export const addComment = async (req, res, next) => {
             user: {
                 id: req.user.id,
                 name: req.user.username,
-                profilePic: req.user.profilePic || ''
+                profilePic: req.user.profilePic || '',
+                role: req.user.role || 'user'
             },
             text: text.trim(),
             likes: []
@@ -519,7 +542,7 @@ export const deleteComment = async (req, res, next) => {
 
         const isAuthor = (comment.user?.id && comment.user.id.toString() === userId) ||
                          (comment.user?.name && comment.user.name === username) ||
-                         req.user?.role === 'admin';
+                         isModOrAdmin(req.user);
 
         if (!isAuthor) {
             return res.status(403).json({ error: 'Not authorized to delete this comment' });
@@ -554,7 +577,7 @@ export const updatePurchaseInfo = async (req, res, next) => {
 
         const isOwner = (review.user?.id && review.user.id.toString() === userId) ||
                         (review.user?.name === username) ||
-                        req.user?.role === 'admin';
+                        isModOrAdmin(req.user);
 
         if (!isOwner) {
             return res.status(403).json({ error: 'You are not authorized to update this review' });

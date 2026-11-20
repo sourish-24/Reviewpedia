@@ -67,6 +67,26 @@ func (h *Hub) Unregister(client *Client) {
 	}
 }
 
+// DisconnectUser terminates all active WebSocket connections for a user (used when banned or deleted).
+func (h *Hub) DisconnectUser(userID string) {
+	if h == nil || userID == "" {
+		return
+	}
+	h.mu.Lock()
+	userClients, exists := h.clients[userID]
+	if exists {
+		delete(h.clients, userID)
+	}
+	h.mu.Unlock()
+
+	for client := range userClients {
+		if client.Conn != nil {
+			_ = client.Conn.Close()
+		}
+		client.CloseSend()
+	}
+}
+
 // BroadcastToUser sends a wire frame {"event": event, "data": data} to all active connections for the given UserID. Thread-safe.
 func (h *Hub) BroadcastToUser(userID string, event string, data interface{}) {
 	if userID == "" {

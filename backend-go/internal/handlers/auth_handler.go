@@ -25,16 +25,17 @@ func NewAuthHandler(svc *services.AuthService) *AuthHandler {
 func RegisterRoutes(r *gin.RouterGroup, svc *services.AuthService) {
 	h := NewAuthHandler(svc)
 	jwtSecret := svc.Config().JWTSecret
+	db := svc.DB()
 
 	r.POST("/send-signup-otp", h.SendSignupOtp)
 	r.POST("/register", h.Register)
 	r.POST("/login", h.Login)
 	r.POST("/logout", h.Logout)
-	r.GET("/me", middleware.OptionalAuth(jwtSecret), h.GetMe)
+	r.GET("/me", middleware.OptionalAuth(jwtSecret, db), h.GetMe)
 	r.GET("/user/:username", h.GetUserByUsername)
-	r.POST("/send-email-update-otp", middleware.RequireAuth(jwtSecret), h.SendEmailUpdateOtp)
-	r.PUT("/profile", middleware.RequireAuth(jwtSecret), h.UpdateProfile)
-	r.DELETE("/account", middleware.RequireAuth(jwtSecret), h.DeleteAccount)
+	r.POST("/send-email-update-otp", middleware.RequireAuth(jwtSecret, db), h.SendEmailUpdateOtp)
+	r.PUT("/profile", middleware.RequireAuth(jwtSecret, db), h.UpdateProfile)
+	r.DELETE("/account", middleware.RequireAuth(jwtSecret, db), h.DeleteAccount)
 	r.POST("/send-forgot-password-otp", h.SendForgotPasswordOtp)
 	r.POST("/reset-password", h.ResetPassword)
 }
@@ -149,6 +150,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	user, token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "banned") {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "banned": true, "error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "error": err.Error()})
 		return
 	}
@@ -174,6 +179,16 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 // GetMe godoc
 // GET /api/auth/me (optionalAuth)
 func (h *AuthHandler) GetMe(c *gin.Context) {
+	if c.GetBool("isBanned") {
+		h.clearTokenCookie(c)
+		msg := "Your account has been banned."
+		if reason := c.GetString("banReason"); reason != "" {
+			msg += " Reason: " + reason
+		}
+		c.JSON(http.StatusOK, gin.H{"success": false, "user": nil, "banned": true, "error": msg})
+		return
+	}
+
 	userId := c.GetString("userId")
 	if userId == "" {
 		c.JSON(http.StatusOK, gin.H{"success": false, "user": nil})
@@ -183,6 +198,11 @@ func (h *AuthHandler) GetMe(c *gin.Context) {
 	user, err := h.svc.GetUserByID(c.Request.Context(), userId)
 	if err != nil || user == nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "user": nil})
+		return
+	}
+	if user.IsBanned {
+		h.clearTokenCookie(c)
+		c.JSON(http.StatusOK, gin.H{"success": false, "user": nil, "banned": true, "error": "Your account has been banned."})
 		return
 	}
 
@@ -216,6 +236,8 @@ func (h *AuthHandler) GetUserByUsername(c *gin.Context) {
 		IDHex      string `json:"_id"`
 		Username   string `json:"username"`
 		Email      string `json:"email"`
+		Role       string `json:"role"`
+		IsBanned   bool   `json:"isBanned"`
 		ProfilePic string `json:"profilePic"`
 		CreatedAt  string `json:"createdAt"`
 	}
@@ -227,6 +249,8 @@ func (h *AuthHandler) GetUserByUsername(c *gin.Context) {
 			IDHex:      user.ID.Hex(),
 			Username:   user.Username,
 			Email:      user.Email,
+			Role:       user.Role,
+			IsBanned:   user.IsBanned,
 			ProfilePic: user.ProfilePic,
 			CreatedAt:  user.CreatedAt.Format("2006-01-02T15:04:05.000Z"),
 		},

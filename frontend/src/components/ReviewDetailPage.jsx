@@ -13,6 +13,7 @@ import NotificationIcon from './NotificationIcon';
 import ChatIcon from './ChatIcon';
 import SnippetsIcon from './SnippetsIcon';
 import ProfileDropdown from './ProfileDropdown';
+import RoleBadge from './RoleBadge';
 import { useChat } from '../context/ChatContext';
 import { formatDate } from '../utils/dateUtils';
 import { extractReviewId } from '../utils/urlUtils';
@@ -212,13 +213,15 @@ export default function ReviewDetailPage({ currentUser, logout, onOpenMyReviews,
     (currentUser?.username && localLikes.includes(currentUser.username))
   ) : false;
 
-  const isOwner = Boolean(
+  const isActualOwner = Boolean(
     currentUser && review && (
       (currentUser.username && review.user?.name && currentUser.username === review.user.name) ||
       (currentUser.id && review.user?.id && (currentUser.id === review.user.id || currentUser.id.toString() === review.user.id.toString())) ||
-      (currentUser._id && review.user?.id && (currentUser._id === review.user.id || currentUser._id.toString() === review.user.id.toString())) ||
-      (currentUser.role === 'admin')
+      (currentUser._id && review.user?.id && (currentUser._id === review.user.id || currentUser._id.toString() === review.user.id.toString()))
     )
+  );
+  const isOwner = Boolean(
+    isActualOwner || (currentUser && review && ['admin', 'moderator'].includes(currentUser.role))
   );
 
   const formatExternalUrl = (url) => {
@@ -590,7 +593,7 @@ export default function ReviewDetailPage({ currentUser, logout, onOpenMyReviews,
               margin: 0,
               letterSpacing: '-0.01em'
             }}>
-              {isOwner ? "Where did you buy this from?" : "Purchased from"}
+              {isActualOwner ? "Where did you buy this from?" : "Purchased from"}
             </h3>
 
             {isOwner && !isEditingPurchase && review.product?.purchaseLink && (
@@ -1007,10 +1010,11 @@ export default function ReviewDetailPage({ currentUser, logout, onOpenMyReviews,
                   </div>
                 )}
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, fontSize: '0.92rem', color: '#161E2E' }}>
                       {review.user?.name || 'Anonymous Reviewer'}
                     </span>
+                    <RoleBadge role={review.user?.role} />
                     {(review.analytics?.trustScore || 0) > 80 && (
                       <CheckCircle size={15} color="#0ea5e9" />
                     )}

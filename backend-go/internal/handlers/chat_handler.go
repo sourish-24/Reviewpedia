@@ -47,22 +47,23 @@ func RegisterChatGroupRoutes(r *gin.RouterGroup, svc *services.ChatService, hub 
 		secret = jwtSecret[0]
 	}
 	h := NewChatHandler(svc, hub, secret)
+	db := svc.GetDB()
 
 	r.GET("/ws", h.HandleWebSocket)
 
 	// Protected REST routes
-	r.GET("/conversations", middleware.RequireAuth(secret), h.GetConversations)
-	r.POST("/conversations", middleware.RequireAuth(secret), h.CreateOrGetConversation)
-	r.DELETE("/conversations/:conversationId", middleware.RequireAuth(secret), h.DeleteConversation)
-	r.PUT("/conversations/:conversationId/read", middleware.RequireAuth(secret), h.MarkConversationAsRead)
+	r.GET("/conversations", middleware.RequireAuth(secret, db), h.GetConversations)
+	r.POST("/conversations", middleware.RequireAuth(secret, db), h.CreateOrGetConversation)
+	r.DELETE("/conversations/:conversationId", middleware.RequireAuth(secret, db), h.DeleteConversation)
+	r.PUT("/conversations/:conversationId/read", middleware.RequireAuth(secret, db), h.MarkConversationAsRead)
 
-	r.GET("/unread-count", middleware.RequireAuth(secret), h.GetUnreadCount)
+	r.GET("/unread-count", middleware.RequireAuth(secret, db), h.GetUnreadCount)
 
-	r.GET("/messages/:conversationId", middleware.RequireAuth(secret), h.GetMessages)
-	r.POST("/messages", middleware.RequireAuth(secret), h.SendMessage)
-	r.DELETE("/messages/:messageId", middleware.RequireAuth(secret), h.DeleteMessage)
+	r.GET("/messages/:conversationId", middleware.RequireAuth(secret, db), h.GetMessages)
+	r.POST("/messages", middleware.RequireAuth(secret, db), h.SendMessage)
+	r.DELETE("/messages/:messageId", middleware.RequireAuth(secret, db), h.DeleteMessage)
 
-	r.POST("/upload", middleware.RequireAuth(secret), h.UploadChatMedia)
+	r.POST("/upload", middleware.RequireAuth(secret, db), h.UploadChatMedia)
 }
 
 // RegisterRoutes is a method on ChatHandler for mounting onto a RouterGroup.
@@ -140,6 +141,25 @@ func (h *ChatHandler) HandleWebSocket(c *gin.Context) {
 			"error":   "Invalid token.",
 		})
 		return
+	}
+
+	if db := h.svc.GetDB(); db != nil {
+		liveUser, err := middleware.ResolveLiveUser(c.Request.Context(), db, claims.UserID)
+		if err != nil || liveUser == nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"error":   "Account not found.",
+			})
+			return
+		}
+		if liveUser.IsBanned {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"success": false,
+				"banned":  true,
+				"error":   "Your account has been banned.",
+			})
+			return
+		}
 	}
 
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)

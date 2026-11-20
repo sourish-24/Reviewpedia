@@ -3,6 +3,8 @@ import User from '../models/User.js';
 
 const MAX_MEDIA_LIMIT = 128 * 1024 * 1024; // 128 MB
 
+const isModOrAdmin = (user) => ['admin', 'moderator'].includes(user?.role);
+
 export const getSnippets = async (req, res, next) => {
     try {
         const { category, search, limit = 50, skip = 0 } = req.query;
@@ -21,9 +23,9 @@ export const getSnippets = async (req, res, next) => {
             .skip(parseInt(skip))
             .limit(parseInt(limit));
 
-        // Gather unique user IDs to fetch latest profile pics
+        // Gather unique user IDs to fetch latest profile pics and roles
         const userIds = [...new Set(snippets.map(s => s.user?.id).filter(Boolean))];
-        const users = await User.find({ _id: { $in: userIds } }).select('_id username profilePic');
+        const users = await User.find({ _id: { $in: userIds } }).select('_id username profilePic role');
         const userMap = {};
         users.forEach(u => {
             userMap[u._id.toString()] = u;
@@ -37,6 +39,9 @@ export const getSnippets = async (req, res, next) => {
             if (u) {
                 obj.user.profilePic = u.profilePic || obj.user.profilePic || '';
                 obj.user.name = u.username || obj.user.name;
+                obj.user.role = u.role || obj.user.role || 'user';
+            } else {
+                obj.user.role = obj.user?.role || 'user';
             }
             obj.id = obj._id.toString();
             obj.likes = obj.likes || [];
@@ -59,12 +64,15 @@ export const getSnippetById = async (req, res, next) => {
             return res.status(404).json({ error: 'Snippet not found' });
         }
 
-        const userDoc = snippet.user?.id ? await User.findById(snippet.user.id).select('username profilePic') : null;
+        const userDoc = snippet.user?.id ? await User.findById(snippet.user.id).select('username profilePic role') : null;
         const obj = snippet.toObject();
         obj.id = obj._id.toString();
         if (userDoc) {
             obj.user.profilePic = userDoc.profilePic || obj.user.profilePic || '';
             obj.user.name = userDoc.username || obj.user.name;
+            obj.user.role = userDoc.role || obj.user.role || 'user';
+        } else {
+            obj.user.role = obj.user?.role || 'user';
         }
         const currentUserId = req.user?.id?.toString() || req.user?._id?.toString();
         obj.likes = obj.likes || [];
@@ -131,7 +139,8 @@ export const createSnippet = async (req, res, next) => {
             user: {
                 id: userDoc._id,
                 name: userDoc.username,
-                profilePic: userDoc.profilePic || ''
+                profilePic: userDoc.profilePic || '',
+                role: userDoc.role || 'user'
             },
             likes: [],
             views: 0,
@@ -189,14 +198,30 @@ export const getComments = async (req, res, next) => {
             return res.status(404).json({ error: 'Snippet not found' });
         }
 
-        const comments = (snippet.comments || []).map(c => {
+        const rawComments = snippet.comments || [];
+        const commentUserIds = [...new Set(rawComments.map(c => c.user?.id).filter(Boolean))];
+        const commentUsers = commentUserIds.length > 0
+            ? await User.find({ _id: { $in: commentUserIds } }).select('_id username profilePic role').lean()
+            : [];
+        const userMap = {};
+        commentUsers.forEach(u => {
+            userMap[u._id.toString()] = u;
+        });
+
+        const comments = rawComments.map(c => {
             const obj = c.toObject ? c.toObject() : c;
+            const liveUser = obj.user?.id ? userMap[obj.user.id.toString()] : null;
             return {
                 ...obj,
                 id: (obj._id || obj.id).toString(),
                 parentId: obj.parentId ? obj.parentId.toString() : null,
                 likes: obj.likes || [],
-                user: obj.user || {}
+                user: {
+                    ...(obj.user || {}),
+                    name: liveUser?.username || obj.user?.name,
+                    profilePic: liveUser?.profilePic ?? obj.user?.profilePic ?? '',
+                    role: liveUser?.role || obj.user?.role || 'user'
+                }
             };
         });
 
@@ -227,7 +252,8 @@ export const addComment = async (req, res, next) => {
             user: {
                 id: userDoc._id,
                 name: userDoc.username,
-                profilePic: userDoc.profilePic || ''
+                profilePic: userDoc.profilePic || '',
+                role: userDoc.role || 'user'
             },
             text: text.trim(),
             parentId: parentId || null,
@@ -294,9 +320,9 @@ export const deleteComment = async (req, res, next) => {
         const currentUserId = req.user.id.toString();
         const isCommentAuthor = comment.user?.id?.toString() === currentUserId;
         const isSnippetAuthor = snippet.user?.id?.toString() === currentUserId;
-        const isAdmin = req.user.role === 'admin';
+        const hasModRole = isModOrAdmin(req.user);
 
-        if (!isCommentAuthor && !isSnippetAuthor && !isAdmin) {
+        if (!isCommentAuthor && !isSnippetAuthor && !hasModRole) {
             return res.status(403).json({ error: 'Not authorized to delete this comment' });
         }
 
@@ -336,9 +362,9 @@ export const deleteSnippet = async (req, res, next) => {
 
         const currentUserId = req.user.id.toString();
         const isAuthor = snippet.user?.id?.toString() === currentUserId;
-        const isAdmin = req.user.role === 'admin';
+        const hasModRole = isModOrAdmin(req.user);
 
-        if (!isAuthor && !isAdmin) {
+        if (!isAuthor && !hasModRole) {
             return res.status(403).json({ error: 'Not authorized to delete this snippet' });
         }
 

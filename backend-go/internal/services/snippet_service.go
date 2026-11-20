@@ -245,6 +245,7 @@ func (s *SnippetService) CreateSnippet(ctx context.Context, input CreateSnippetI
 			ID:         userDoc.ID.Hex(),
 			Name:       userDoc.Username,
 			ProfilePic: userDoc.ProfilePic,
+			Role:       userDoc.Role,
 		},
 		Likes:         []string{},
 		Views:         0,
@@ -407,6 +408,64 @@ func (s *SnippetService) GetComments(ctx context.Context, snippetID string) ([]m
 	if comments == nil {
 		comments = []models.SnippetComment{}
 	}
+
+	// Populate live roles and profile pictures for embedded comment authors
+	var cUserOIDs []bson.ObjectID
+	var cUsernames []string
+	for _, c := range comments {
+		if c.User.ID != "" {
+			if oid, err := bson.ObjectIDFromHex(c.User.ID); err == nil {
+				cUserOIDs = append(cUserOIDs, oid)
+			}
+		}
+		if c.User.Name != "" {
+			cUsernames = append(cUsernames, c.User.Name)
+		}
+	}
+	if len(cUserOIDs) > 0 || len(cUsernames) > 0 {
+		var uFilter bson.M
+		if len(cUserOIDs) > 0 && len(cUsernames) > 0 {
+			uFilter = bson.M{"$or": []bson.M{{"_id": bson.M{"$in": cUserOIDs}}, {"username": bson.M{"$in": cUsernames}}}}
+		} else if len(cUserOIDs) > 0 {
+			uFilter = bson.M{"_id": bson.M{"$in": cUserOIDs}}
+		} else {
+			uFilter = bson.M{"username": bson.M{"$in": cUsernames}}
+		}
+		cUserMap := make(map[string]models.User)
+		if uCur, err := s.usersColl.Find(ctx, uFilter, options.Find().SetProjection(bson.M{"username": 1, "profilePic": 1, "role": 1})); err == nil {
+			var users []models.User
+			if err := uCur.All(ctx, &users); err == nil {
+				for _, u := range users {
+					cUserMap[u.ID.Hex()] = u
+					cUserMap[u.Username] = u
+				}
+			}
+			uCur.Close(ctx)
+		}
+		for i := range comments {
+			if u, ok := cUserMap[comments[i].User.ID]; ok {
+				if u.ProfilePic != "" {
+					comments[i].User.ProfilePic = u.ProfilePic
+				}
+				if u.Username != "" {
+					comments[i].User.Name = u.Username
+				}
+				if u.Role != "" {
+					comments[i].User.Role = u.Role
+				}
+			} else if u, ok := cUserMap[comments[i].User.Name]; ok {
+				if u.ProfilePic != "" {
+					comments[i].User.ProfilePic = u.ProfilePic
+				}
+				if u.Role != "" {
+					comments[i].User.Role = u.Role
+				}
+			}
+			if comments[i].User.Role == "" {
+				comments[i].User.Role = models.RoleUser
+			}
+		}
+	}
 	return comments, nil
 }
 
@@ -451,6 +510,7 @@ func (s *SnippetService) AddComment(ctx context.Context, snippetID string, text,
 			ID:         userDoc.ID.Hex(),
 			Name:       userDoc.Username,
 			ProfilePic: userDoc.ProfilePic,
+			Role:       userDoc.Role,
 		},
 		Text:      trimmedText,
 		ParentID:  pID,
@@ -679,12 +739,18 @@ func (s *SnippetService) populateAuthorProfiles(ctx context.Context, snippets []
 			if u.Username != "" {
 				snippets[i].User.Name = u.Username
 			}
+			if u.Role != "" {
+				snippets[i].User.Role = u.Role
+			}
 		} else if u, ok := userMap[snippets[i].User.Name]; ok {
 			if u.ProfilePic != "" {
 				snippets[i].User.ProfilePic = u.ProfilePic
 			}
 			if u.Username != "" {
 				snippets[i].User.Name = u.Username
+			}
+			if u.Role != "" {
+				snippets[i].User.Role = u.Role
 			}
 		}
 	}

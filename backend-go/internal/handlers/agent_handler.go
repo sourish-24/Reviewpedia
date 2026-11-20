@@ -23,8 +23,9 @@ func NewAgentHandler(svc *services.AgentService) *AgentHandler {
 // RegisterAgentRoutes mounts agent routes onto the provided Gin router group.
 func RegisterAgentRoutes(r *gin.RouterGroup, svc *services.AgentService, jwtSecret string) {
 	h := NewAgentHandler(svc)
-	r.POST("/prospecting", middleware.RequireAuth(jwtSecret), h.TriggerProspecting)
-	r.POST("/deal-intelligence", middleware.RequireAuth(jwtSecret), h.TriggerDealIntelligence)
+	db := svc.DB()
+	r.POST("/prospecting", middleware.RequireAuth(jwtSecret, db), h.TriggerProspecting)
+	r.POST("/deal-intelligence", middleware.RequireAuth(jwtSecret, db), h.TriggerDealIntelligence)
 	r.POST("/hexagon-summary", h.TriggerHexagonSummary)
 }
 
