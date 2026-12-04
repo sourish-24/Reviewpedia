@@ -120,9 +120,7 @@ export default function ReviewCard({ review, onClose, onUserClick, currentUser, 
   };
 
   return (
-    <div className="review-card-overlay" style={{
-      position: 'absolute', top: '20px', left: '20px', bottom: '20px', right: 'calc(50vw + 316px)', minWidth: '320px', zIndex: 1050, maxHeight: 'calc(100vh - 40px)', display: 'flex', flexDirection: 'column'
-    }}>
+    <div className="review-card-overlay">
       <div className="glass-panel" style={{ padding: '24px', position: 'relative', display: 'flex', flexDirection: 'column', gap: '20px', overflowY: 'auto', maxHeight: '100%' }}>
         <button onClick={onClose} style={{
           position: 'absolute', top: 15, right: 15, background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff'

@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Camera, X, Trash2 } from 'lucide-react';
 import BrandAutocomplete, { toPascalCase } from './BrandAutocomplete';
 import CategoryDropdown from './CategoryDropdown';
 import StarRating from './StarRating';
 import { getAuthHeaders } from '../utils/apiUtils';
+import {
+  resolveUserLocation,
+  getIpApproxLocation,
+  getGeolocationPermissionState,
+  reverseGeocodeCity
+} from '../utils/locationUtils';
 
 export default function CreateReview({ onClose, onPostSuccess, editingReview }) {
   const [rating, setRating] = useState(editingReview?.review?.rating || 0);
@@ -27,8 +33,32 @@ export default function CreateReview({ onClose, onPostSuccess, editingReview }) 
   const [activePreviewIndex, setActivePreviewIndex] = useState(0);
   const [draggedIndex, setDraggedIndex] = useState(null);
   const [dragOverIndex, setDragOverIndex] = useState(null);
-  const [isAccurateLocation, setIsAccurateLocation] = useState(true);
+  const [isAccurateLocation, setIsAccurateLocation] = useState(
+    editingReview ? editingReview.location?.accuracy !== 'approximate' : true
+  );
+  const [locationAccuracyTouched, setLocationAccuracyTouched] = useState(false);
+  const [geoPermission, setGeoPermission] = useState('unknown');
+  const [ipApproxLoc, setIpApproxLoc] = useState(null);
   const fileInputRef = React.useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getIpApproxLocation().then((loc) => {
+      if (!cancelled && loc) setIpApproxLoc(loc);
+    });
+    getGeolocationPermissionState().then((perm) => {
+      if (cancelled) return;
+      setGeoPermission(perm);
+      // If user hasn't touched the toggle and isn't editing a review,
+      // auto-default to Approximate when browser location permission is denied.
+      if (!editingReview && !locationAccuracyTouched && perm === 'denied') {
+        setIsAccurateLocation(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editingReview]);
 
   const handleClear = () => {
       setRating(0);
@@ -40,7 +70,8 @@ export default function CreateReview({ onClose, onPostSuccess, editingReview }) 
       setActivePreviewIndex(0);
       setDraggedIndex(null);
       setDragOverIndex(null);
-      setIsAccurateLocation(true);
+      setIsAccurateLocation(geoPermission !== 'denied');
+      setLocationAccuracyTouched(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -87,47 +118,49 @@ export default function CreateReview({ onClose, onPostSuccess, editingReview }) 
 
     setLoading(true);
 
-    const getFallbackLoc = () => {
-      const storedLoc = sessionStorage.getItem('userLoc');
-      if (storedLoc) {
-        try {
-          const parsed = JSON.parse(storedLoc);
-          if (parsed && Array.isArray(parsed) && parsed.length === 2) return { lat: parsed[0], lng: parsed[1] };
-        } catch(e) {}
+    try {
+      if (
+        editingReview &&
+        !locationAccuracyTouched &&
+        Number.isFinite(Number(editingReview.location?.lat)) &&
+        Number.isFinite(Number(editingReview.location?.lng))
+      ) {
+        await postReview(
+          editingReview.location.lat,
+          editingReview.location.lng,
+          editingReview.location.city || ipApproxLoc?.city || 'Local',
+          isAccurateLocation ? 'accurate' : 'approximate'
+        );
+        return;
       }
-      const storedState = sessionStorage.getItem('mapState');
-      if (storedState) {
-        try {
-          const parsed = JSON.parse(storedState);
-          if (parsed && parsed.lat && parsed.lng) return { lat: parsed.lat, lng: parsed.lng };
-        } catch(e) {}
-      }
-      return { lat: 28.7041, lng: 77.1025 };
-    };
 
-    if (editingReview) {
-      const fallback = getFallbackLoc();
-      const lat = editingReview.location?.lat || fallback.lat;
-      const lng = editingReview.location?.lng || fallback.lng;
-      await postReview(lat, lng);
-    } else if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => await postReview(pos.coords.latitude, pos.coords.longitude),
-        async () => {
-          const fallback = getFallbackLoc();
-          await postReview(fallback.lat, fallback.lng);
-        },
-        { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 }
+      const resolved = await resolveUserLocation({
+        preferAccurate: isAccurateLocation,
+        allowPrompt: true
+      });
+
+      let city = resolved.city || ipApproxLoc?.city || '';
+      if (resolved.source === 'gps') {
+        const revCity = await reverseGeocodeCity(resolved.lat, resolved.lng);
+        if (revCity) city = revCity;
+      }
+
+      await postReview(
+        resolved.lat,
+        resolved.lng,
+        city || 'Local',
+        resolved.accuracy
       );
-    } else {
-      const fallback = getFallbackLoc();
-      await postReview(fallback.lat, fallback.lng);
+    } catch (err) {
+      console.error('Error resolving location for review:', err);
+      setLoading(false);
     }
   };
 
-  const postReview = async (lat, lng) => {
+  const postReview = async (lat, lng, city = 'Local', accuracy = 'accurate') => {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'https://reviewpedia.onrender.com';
+      const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      const API_URL = import.meta.env.VITE_API_URL || (isLocalhost ? '' : 'https://reviewpedia.onrender.com');
       
       const existingMedia = mediaItems.filter(m => m.isExisting).map(m => ({ type: m.type, url: m.url, size: m.size }));
       const newFiles = mediaItems.filter(m => !m.isExisting && m.file);
@@ -139,7 +172,7 @@ export default function CreateReview({ onClose, onPostSuccess, editingReview }) 
       const payloadData = {
           product: { name: productName, brand: brandName, category },
           review: { title: summary.substring(0, 50), text: summary, rating },
-          location: { lat, lng },
+          location: { lat, lng, city, accuracy },
           source: { platform: "Reviewpedia", isScraped: false },
           existingMedia,
           mediaOrder
@@ -420,12 +453,23 @@ export default function CreateReview({ onClose, onPostSuccess, editingReview }) 
                 cursor: 'pointer',
                 userSelect: 'none'
               }}
-              onClick={() => setIsAccurateLocation(prev => !prev)}
+              onClick={() => {
+                setIsAccurateLocation(prev => !prev);
+                setLocationAccuracyTouched(true);
+              }}
             >
-              <span style={{ color: '#ffffff', fontSize: '0.9rem', fontFamily: 'var(--font-body)' }}>
-                Location
+              <span style={{
+                color: '#ffffff',
+                fontSize: '0.9rem',
+                fontFamily: 'var(--font-body)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                paddingRight: '8px'
+              }}>
+                {isAccurateLocation ? 'Location' : (ipApproxLoc?.city || ipApproxLoc?.region || 'Location')}
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                 <span style={{ 
                   fontSize: '0.85rem', 
                   color: '#94a3b8', 

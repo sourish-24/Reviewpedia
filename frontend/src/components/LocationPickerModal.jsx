@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import L from 'leaflet';
 import { X, Crosshair } from 'lucide-react';
+import { getBrowserExactLocation, getIpApproxLocation, resolveUserLocation } from '../utils/locationUtils';
 
 export default function LocationPickerModal({ onClose, onConfirm, initialLocation }) {
     const mapRef = useRef(null);
@@ -57,10 +58,15 @@ export default function LocationPickerModal({ onClose, onConfirm, initialLocatio
                 markerRef.current.setLatLng([lat, lng]);
             });
             
-            if (!initialLocation && navigator.geolocation) {
-                setTimeout(() => {
-                    handleLocateMe(true);
-                }, 100);
+            if (!initialLocation) {
+                resolveUserLocation({ preferAccurate: true, allowPrompt: false }).then((loc) => {
+                    if (!loc || !mapInstance.current) return;
+                    setSelectedPos({ lat: loc.lat, lng: loc.lng });
+                    if (markerRef.current) {
+                        markerRef.current.setLatLng([loc.lat, loc.lng]);
+                    }
+                    mapInstance.current.setView([loc.lat, loc.lng], loc.accuracy === 'accurate' ? 15 : 11);
+                });
             }
         }
         
@@ -72,24 +78,29 @@ export default function LocationPickerModal({ onClose, onConfirm, initialLocatio
         };
     }, []);
 
-    const handleLocateMe = (silent = false) => {
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition((pos) => {
-                const { latitude, longitude } = pos.coords;
-                setSelectedPos({ lat: latitude, lng: longitude });
+    const handleLocateMe = async (silent = false) => {
+        try {
+            const exact = await getBrowserExactLocation();
+            setSelectedPos({ lat: exact.lat, lng: exact.lng });
+            if (markerRef.current) {
+                markerRef.current.setLatLng([exact.lat, exact.lng]);
+            }
+            if (mapInstance.current) {
+                mapInstance.current.setView([exact.lat, exact.lng], 15);
+            }
+        } catch (err) {
+            const ipLoc = await getIpApproxLocation();
+            if (ipLoc) {
+                setSelectedPos({ lat: ipLoc.lat, lng: ipLoc.lng });
                 if (markerRef.current) {
-                    markerRef.current.setLatLng([latitude, longitude]);
+                    markerRef.current.setLatLng([ipLoc.lat, ipLoc.lng]);
                 }
                 if (mapInstance.current) {
-                    mapInstance.current.setView([latitude, longitude], 15);
+                    mapInstance.current.setView([ipLoc.lat, ipLoc.lng], 11);
                 }
-            }, (err) => {
-                if (!silent) {
-                    alert("Could not get your location: " + err.message);
-                }
-            }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 });
-        } else if (!silent) {
-            alert("Geolocation is not supported by your browser");
+            } else if (!silent) {
+                alert("Could not get your location: " + err.message);
+            }
         }
     };
 

@@ -64,7 +64,6 @@ function App() {
   const [mapUpdateTrigger, setMapUpdateTrigger] = useState(0);
   const [isBrowseBackHovered, setIsBrowseBackHovered] = useState(false);
 
-  const [showEmailPrompt, setShowEmailPrompt] = useState(false);
   const [marketResearchEmail, setMarketResearchEmail] = useState('');
   
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -188,14 +187,6 @@ function App() {
       }
   };
 
-  const startBusinessMode = () => {
-     if (!marketResearchEmail || !marketResearchEmail.includes('@')) {
-         alert("Please enter a valid email address to receive Agent emails.");
-         return;
-     }
-     setShowEmailPrompt(false);
-     navigate('/research');
-  };
 
   // Smooth mouse-wheel momentum scrolling for landing page overlay to make timeline progress glide like butter
   useEffect(() => {
@@ -319,7 +310,7 @@ function App() {
           <nav className="landing-dark-nav" style={{ position: 'absolute', top: 20, height: 40, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: '2.5rem', alignItems: 'center' }}>
              <a href="#problem" style={{ fontSize: '0.88rem' }}>About</a>
              <a onClick={() => navigate('/browse')} style={{ fontSize: '0.88rem', cursor: 'pointer' }}>Browse Reviews</a>
-             <a onClick={() => setShowEmailPrompt(true)} style={{ fontSize: '0.88rem', cursor: 'pointer' }}>Research</a>
+             <a onClick={() => navigate('/research')} style={{ fontSize: '0.88rem', cursor: 'pointer' }}>Research</a>
              <a href="#problem" style={{ fontSize: '0.88rem' }}>Contact Us</a>
           </nav>
 
@@ -368,7 +359,7 @@ function App() {
               <button className="landing-btn-primary" onClick={() => navigate('/browse')}>
                   Get Started <ArrowRight size={18} />
               </button>
-              <button className="landing-btn-outline" onClick={() => setShowEmailPrompt(true)}>
+              <button className="landing-btn-outline" onClick={() => navigate('/research')}>
                   Market Research
               </button>
           </div>
@@ -747,7 +738,7 @@ function App() {
                 {/* Right side: Email input + Cyan Circular Submit Button */}
                 <div style={{ flex: 1, maxWidth: 520, minWidth: 300 }}>
                     <form 
-                      onSubmit={(e) => { e.preventDefault(); setShowEmailPrompt(true); }}
+                      onSubmit={(e) => { e.preventDefault(); navigate('/research'); }}
                       style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.2)', paddingBottom: '12px' }}
                     >
                         <input 
@@ -803,7 +794,7 @@ function App() {
                         <div style={{ color: '#ffffff', fontWeight: 700, marginBottom: '1rem', fontSize: '0.95rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>COMPANY</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.88rem', color: '#94a3b8' }}>
                             <span style={{ cursor: 'pointer' }}>Partner</span>
-                            <span style={{ cursor: 'pointer' }} onClick={() => setShowEmailPrompt(true)}>Market research</span>
+                            <span style={{ cursor: 'pointer' }} onClick={() => navigate('/research')}>Market research</span>
                             <span style={{ cursor: 'pointer' }}>Integrations</span>
                             <span style={{ cursor: 'pointer' }}>Pricing</span>
                             <span style={{ cursor: 'pointer' }}>Request Demo</span>
@@ -868,92 +859,6 @@ function App() {
             </div>
         </footer>
 
-        {/* Existing Auth / Email Prompt overlay */}
-        {showEmailPrompt && (
-             <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '20px', boxSizing: 'border-box' }}>
-                 <div style={{ padding: '32px', display: 'flex', flexDirection: 'column', gap: '20px', width: '100%', maxWidth: '440px', background: '#161E2E', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '24px', boxShadow: 'none', color: '#ffffff', fontFamily: 'var(--font-body)', boxSizing: 'border-box' }}>
-                     {/* Title Row with Cyan Icon Badge */}
-                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                         <div style={{ width: '44px', height: '44px', borderRadius: '50%', backgroundColor: 'rgba(14, 165, 233, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                             <Mail size={22} color="#0ea5e9" />
-                         </div>
-                         <h3 style={{ margin: 0, fontSize: '1.35rem', color: '#ffffff', fontFamily: 'var(--font-display)', fontWeight: 600 }}>Identity Verification</h3>
-                     </div>
-
-                     {/* Subtitle / Description */}
-                     <p style={{ fontSize: '0.92rem', color: '#94a3b8', margin: 0, lineHeight: 1.6 }}>
-                         Enter your email address to securely route AI-generated intelligence briefings and automated sales outreach directly to your inbox for verification.
-                     </p>
-                     
-                     {/* Input Box Container */}
-                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
-                         <label style={{ fontSize: '0.78rem', color: '#ffffff', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Work Email</label>
-                         <input 
-                              id="market-research-email"
-                              name="marketResearchEmail"
-                              type="email" 
-                              value={marketResearchEmail} 
-                              onChange={(e) => setMarketResearchEmail(e.target.value)} 
-                              placeholder="you@example.com"
-                              autoFocus
-                              onKeyDown={(e) => e.key === 'Enter' && startBusinessMode()}
-                              style={{ padding: '12px 16px', border: '1px solid rgba(255, 255, 255, 0.12)', borderRadius: '12px', background: '#1f293d', outline: 'none', fontSize: '0.95rem', fontFamily: 'var(--font-body)', transition: 'all 0.2s', color: '#ffffff', boxSizing: 'border-box' }}
-                              onFocus={(e) => { e.target.style.borderColor = '#0ea5e9'; e.target.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.2)'; }}
-                              onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.12)'; e.target.style.boxShadow = 'none'; }}
-                          />
-                     </div>
-
-                     {/* Equal Width Action Buttons */}
-                     <div style={{ display: 'flex', gap: '12px', marginTop: '8px', alignItems: 'center' }}>
-                         <button 
-                             onClick={() => setShowEmailPrompt(false)} 
-                             style={{
-                                 flex: 1,
-                                 height: '42px',
-                                 background: '#161E2E',
-                                 border: 'none',
-                                 color: '#ffffff',
-                                 borderRadius: '9999px',
-                                 cursor: 'pointer',
-                                 fontWeight: 600,
-                                 fontSize: '0.88rem',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 justifyContent: 'center',
-                                 transition: 'color 0.2s'
-                             }}
-                             onMouseOver={(e) => e.currentTarget.style.color = '#0ea5e9'}
-                             onMouseOut={(e) => e.currentTarget.style.color = '#ffffff'}
-                         >
-                             Cancel
-                         </button>
-                         <button 
-                             onClick={startBusinessMode}
-                             style={{
-                                 flex: 1,
-                                 height: '42px',
-                                 background: '#0ea5e9',
-                                 border: 'none',
-                                 color: '#ffffff',
-                                 borderRadius: '9999px',
-                                 cursor: 'pointer',
-                                 fontWeight: 600,
-                                 fontSize: '0.88rem',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 justifyContent: 'center',
-                                 gap: '8px',
-                                 transition: 'background-color 0.2s'
-                             }}
-                             onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#0284c7'}
-                             onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#0ea5e9'}
-                         >
-                             Initialize <ArrowRight size={16}/>
-                         </button>
-                     </div>
-                 </div>
-             </div>
-        )}
         {showAuthModal && <AuthModal initialMode={showAuthModal} onClose={() => setShowAuthModal(false)} />}
         </div>
       )}

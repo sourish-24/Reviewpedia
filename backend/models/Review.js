@@ -40,7 +40,8 @@ const ReviewSchema = new mongoose.Schema({
     city: { type: String },
     lat: { type: Number, required: true },
     lng: { type: Number, required: true },
-    h3Index: { type: String, required: true }
+    h3Index: { type: String, required: true },
+    accuracy: { type: String, enum: ['accurate', 'approximate'], default: 'accurate' }
   },
   metadata: {
     date: { type: String }

@@ -4,25 +4,30 @@ import * as h3 from 'h3-js';
 
 import { MapPin, Info, RefreshCw, Crosshair, X } from 'lucide-react';
 import LoadingPopup from './LoadingPopup';
+import { getIpApproxLocation, getBrowserExactLocation, getGeolocationPermissionState } from '../utils/locationUtils';
 
-const getReliableUserLocation = (onSuccess, onError) => {
-  if (!navigator.geolocation) {
-    if (onError) onError(new Error("Geolocation not supported"));
-    return;
+const getReliableUserLocation = async (onSuccess, onApprox, onError) => {
+  const perm = await getGeolocationPermissionState();
+
+  // Only call browser geolocation automatically on page load if permission is already granted.
+  // If not yet granted ('prompt') or 'denied', use IP approximate location without an unsolicited prompt.
+  if (perm === 'granted') {
+    try {
+      const exact = await getBrowserExactLocation();
+      if (onSuccess) onSuccess([exact.lat, exact.lng], exact);
+      return;
+    } catch {
+      // Fall through to IP approximate location
+    }
   }
-  // Try fast IP/Wi-Fi geolocation first (instant on desktop browsers)
-  navigator.geolocation.getCurrentPosition(
-    (pos) => onSuccess([pos.coords.latitude, pos.coords.longitude]),
-    () => {
-      // Fallback try with high accuracy if standard fails (for mobile devices with GPS)
-      navigator.geolocation.getCurrentPosition(
-        (pos) => onSuccess([pos.coords.latitude, pos.coords.longitude]),
-        (err2) => { if (onError) onError(err2); },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
-      );
-    },
-    { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 }
-  );
+
+  const ipLoc = await getIpApproxLocation();
+  if (ipLoc) {
+    if (onApprox) onApprox(ipLoc);
+    else if (onSuccess) onSuccess([ipLoc.lat, ipLoc.lng], ipLoc);
+  } else if (onError) {
+    onError(new Error('Could not determine approximate location'));
+  }
 };
 
 // Module-level in-memory cache that persists during SPA session and resets on hard page refresh
@@ -49,6 +54,7 @@ const AppMap = forwardRef(({ onReviewSelect, searchQuery, categoryQuery, mapUpda
   const reviewsRef = useRef([]);
   const viewModeRef = useRef(viewMode);
   const userLocationRef = useRef(null);
+  const userLocationMetaRef = useRef({ accuracy: 'accurate', city: '' });
   const showUserDotRef = useRef(false);
   const hexResolutionRef = useRef(hexResolution);
 
@@ -116,13 +122,23 @@ const AppMap = forwardRef(({ onReviewSelect, searchQuery, categoryQuery, mapUpda
         mapInstance.current.setView([20, 0], 2);
       }
     } else {
-      // First visit: try reliable geolocation to center map on user's real location
+      // First visit: center on precise location if granted, otherwise automatically use IP approximate location
       getReliableUserLocation(
         (loc) => {
           setUserLocation(loc);
+          userLocationMetaRef.current = { accuracy: 'accurate', city: '' };
           sessionStorage.setItem('userLoc', JSON.stringify(loc));
           if (mapInstance.current) {
             mapInstance.current.setView(loc, 13);
+          }
+        },
+        (approxLoc) => {
+          const coords = [approxLoc.lat, approxLoc.lng];
+          setUserLocation(coords);
+          userLocationMetaRef.current = { accuracy: 'approximate', city: approxLoc.city || '' };
+          sessionStorage.setItem('userLoc', JSON.stringify(coords));
+          if (mapInstance.current) {
+            mapInstance.current.setView(coords, 11);
           }
         },
         () => {
@@ -168,30 +184,50 @@ const AppMap = forwardRef(({ onReviewSelect, searchQuery, categoryQuery, mapUpda
     refetchReviews: () => initData(true)
   }));
 
-  const locateUser = () => {
+  const locateUser = async () => {
     setLoadingMsg("Locating your position...");
-    getReliableUserLocation(
-      (loc) => {
+    try {
+      const exact = await getBrowserExactLocation();
+      const loc = [exact.lat, exact.lng];
+      setUserLocation(loc);
+      userLocationMetaRef.current = { accuracy: 'accurate', city: '' };
+      sessionStorage.setItem('userLoc', JSON.stringify(loc));
+      sessionStorage.setItem('mapState', JSON.stringify({ lat: loc[0], lng: loc[1], zoom: 14 }));
+      showUserDotRef.current = true;
+      if (mapInstance.current) {
+        mapInstance.current.flyTo(loc, 14);
+        updateLayout();
+      }
+      setLoadingMsg(null);
+      setTimeout(() => {
+        showUserDotRef.current = false;
+        updateLayout();
+      }, 10000);
+    } catch (error) {
+      console.warn("Geolocation denied/unavailable, trying IP approximate location:", error);
+      const ipLoc = await getIpApproxLocation();
+      if (ipLoc) {
+        const loc = [ipLoc.lat, ipLoc.lng];
         setUserLocation(loc);
+        userLocationMetaRef.current = { accuracy: 'approximate', city: ipLoc.city || '' };
         sessionStorage.setItem('userLoc', JSON.stringify(loc));
-        sessionStorage.setItem('mapState', JSON.stringify({ lat: loc[0], lng: loc[1], zoom: 14 }));
+        sessionStorage.setItem('mapState', JSON.stringify({ lat: loc[0], lng: loc[1], zoom: 11 }));
         showUserDotRef.current = true;
         if (mapInstance.current) {
-           mapInstance.current.flyTo(loc, 14);
-           updateLayout();
+          mapInstance.current.flyTo(loc, 11);
+          updateLayout();
         }
-        setLoadingMsg(null);
+        setLoadingMsg(`Approximate location via IP${ipLoc.city ? ` (${ipLoc.city})` : ''}`);
+        setTimeout(() => setLoadingMsg(null), 2800);
         setTimeout(() => {
-            showUserDotRef.current = false;
-            updateLayout();
+          showUserDotRef.current = false;
+          updateLayout();
         }, 10000);
-      },
-      (error) => {
-        console.warn("Geolocation error:", error);
+      } else {
         setLoadingMsg("Location access denied or unavailable.");
         setTimeout(() => setLoadingMsg(null), 3000);
       }
-    );
+    }
   };
 
   const isInitialMount = useRef(true);
@@ -302,13 +338,20 @@ const AppMap = forwardRef(({ onReviewSelect, searchQuery, categoryQuery, mapUpda
 
     // Plot User Location Dot
     if (showUserDotRef.current && userLocationRef.current) {
+        const isApprox = userLocationMetaRef.current?.accuracy === 'approximate';
+        const cityLabel = userLocationMetaRef.current?.city;
+        const tooltipText = isApprox
+          ? `Approximate location${cityLabel ? ` (${cityLabel})` : ''} via IP`
+          : "You are here";
         const userIcon = L.divIcon({
             className: 'user-dot-marker',
-            html: `<div style="background-color: var(--primary); width: 16px; height: 16px; border-radius: 50%; border: 1px solid white; box-shadow: 0 0 10px rgba(81, 56, 214, 0.5);"></div>`,
-            iconSize: [16, 16],
-            iconAnchor: [8, 8]
+            html: isApprox
+              ? `<div style="background-color: rgba(14, 165, 233, 0.35); width: 28px; height: 28px; border-radius: 50%; border: 2px dashed #0ea5e9; display: flex; align-items: center; justify-content: center;"><div style="background-color: #0ea5e9; width: 10px; height: 10px; border-radius: 50%; border: 1px solid white;"></div></div>`
+              : `<div style="background-color: var(--primary); width: 16px; height: 16px; border-radius: 50%; border: 1px solid white; box-shadow: 0 0 10px rgba(81, 56, 214, 0.5);"></div>`,
+            iconSize: isApprox ? [28, 28] : [16, 16],
+            iconAnchor: isApprox ? [14, 14] : [8, 8]
         });
-        const userMarker = L.marker(userLocationRef.current, { icon: userIcon, zIndexOffset: 1000 }).bindTooltip("You are here");
+        const userMarker = L.marker(userLocationRef.current, { icon: userIcon, zIndexOffset: 1000 }).bindTooltip(tooltipText);
         userDotLayer.current.addLayer(userMarker);
     }
 

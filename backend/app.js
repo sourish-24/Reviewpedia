@@ -7,10 +7,12 @@ import authRoutes from './routes/authRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import snippetRoutes from './routes/snippetRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import locationRoutes from './routes/locationRoutes.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import cookieParser from 'cookie-parser';
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Global Middlewares
 const allowedOrigins = [
@@ -43,6 +45,7 @@ app.use('/api/agents', agentRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/snippets', snippetRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/location', locationRoutes);
 
 // Centralized error handler
 app.use(errorHandler);

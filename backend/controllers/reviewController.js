@@ -4,6 +4,7 @@ import Comment from '../models/Comment.js';
 import { latLngToCell } from 'h3-js';
 import { cloudinaryInstance } from '../middlewares/uploadMiddleware.js';
 import { fetchUrlMetadata } from '../utils/metadataFetcher.js';
+import { getApproxLocationByIp } from '../utils/ipLocation.js';
 
 const MAX_MEDIA_LIMIT = 128 * 1024 * 1024; // 128 MB
 
@@ -111,6 +112,25 @@ export const createReview = async (req, res, next) => {
             mediaArray.push({ type: isVideo ? 'video' : 'image', url: file.path, size: fileSize });
         }
 
+        let resolvedLat = Number(bodyData.location?.lat);
+        let resolvedLng = Number(bodyData.location?.lng);
+        let resolvedCity = bodyData.location?.city;
+        let resolvedAccuracy = bodyData.location?.accuracy === 'approximate' ? 'approximate' : 'accurate';
+
+        if (!Number.isFinite(resolvedLat) || !Number.isFinite(resolvedLng)) {
+            const ipLoc = await getApproxLocationByIp(req);
+            if (ipLoc) {
+                resolvedLat = ipLoc.lat;
+                resolvedLng = ipLoc.lng;
+                resolvedCity = resolvedCity || ipLoc.city;
+                resolvedAccuracy = 'approximate';
+            } else {
+                resolvedLat = 28.7041;
+                resolvedLng = 77.1025;
+                resolvedAccuracy = 'approximate';
+            }
+        }
+
         const newReview = new Review({
            ...bodyData,
            review: { ...bodyData.review, media: mediaArray },
@@ -126,10 +146,11 @@ export const createReview = async (req, res, next) => {
            analytics: { trustScore: bodyData.analytics?.trustScore || Math.floor(Math.random() * 40) + 60, sentimentScore: bodyData.review?.rating / 5 || 0.5 },
            metadata: { date: new Date().toISOString().split('T')[0] },
            location: {
-               city: bodyData.location?.city || 'Local',
-               lat: bodyData.location?.lat || 28.7041,
-               lng: bodyData.location?.lng || 77.1025,
-               h3Index: bodyData.location?.lat ? latLngToCell(bodyData.location.lat, bodyData.location.lng, 9) : "893da164ebfffff"
+               city: resolvedCity || 'Local',
+               lat: resolvedLat,
+               lng: resolvedLng,
+               h3Index: latLngToCell(resolvedLat, resolvedLng, 9),
+               accuracy: resolvedAccuracy
            }
         });
         await newReview.save();
@@ -300,6 +321,18 @@ export const updateReview = async (req, res, next) => {
                 if (review.analytics) review.analytics.sentimentScore = bodyData.review.rating / 5;
             }
             review.review.media = updatedMediaArray;
+        }
+
+        if (bodyData.location && Number.isFinite(Number(bodyData.location.lat)) && Number.isFinite(Number(bodyData.location.lng))) {
+            const newLat = Number(bodyData.location.lat);
+            const newLng = Number(bodyData.location.lng);
+            review.location = {
+                city: bodyData.location.city || review.location?.city || 'Local',
+                lat: newLat,
+                lng: newLng,
+                h3Index: latLngToCell(newLat, newLng, 9),
+                accuracy: bodyData.location.accuracy === 'approximate' ? 'approximate' : 'accurate'
+            };
         }
 
         await review.save();
